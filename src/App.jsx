@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { loadKey, saveKey } from './utils/storage';
 import {
   todayStr,
@@ -36,17 +36,15 @@ import { onCloudChange, cloudState, cloudSetState, cloudSignOut, AccountBlockedE
 import { resumeSession, getAccount } from './utils/account';
 
 import Login from './screens/Login';
-import Workouts from './screens/Workouts';
 import AIConsent from './screens/AIConsent';
 import { SearchSheet } from './components/Search';
 import Home from './screens/Home';
-import Progress from './screens/Progress';
-import Coach from './screens/Coach';
 import TabBar, { TABS } from './components/TabBar';
 import { ShellContext, NotificationsSheet, ProfileSheet } from './components/Shell';
 import { notifications as buildNotifications, weeklyTarget } from './utils/dashboard';
 import { getAISettings, setAISettings, getPrefs, getAIConsent } from './utils/storage';
-import { getWorkout, scheduledFor, enforceExact, templateToPlan, appendAddOns } from './utils/workouts';
+import { getWorkout, listWorkouts, scheduledFor, enforceExact, templateToPlan, appendAddOns } from './utils/workouts';
+import { ProSheet } from './screens/Pro';
 import CheckIn from './screens/CheckIn';
 import Generating from './screens/Generating';
 import Workout from './screens/Workout';
@@ -54,8 +52,23 @@ import Finish from './screens/Finish';
 import History from './screens/History';
 import HistoryDetail from './screens/HistoryDetail';
 import AddPast from './screens/AddPast';
-import Records from './screens/Records';
-import Settings from './screens/Settings';
+
+// Screens the first paint doesn't need load on demand (the workout flow
+// stays in the main bundle so it always works offline). They're fetched
+// in idle time after start-up, so the service worker has them cached
+// before you're ever offline.
+const loadWorkouts = () => import('./screens/Workouts');
+const loadProgress = () => import('./screens/Progress');
+const loadCoach = () => import('./screens/Coach');
+const loadRecords = () => import('./screens/Records');
+const loadSettings = () => import('./screens/Settings');
+const Workouts = lazy(loadWorkouts);
+const Progress = lazy(loadProgress);
+const Coach = lazy(loadCoach);
+const Records = lazy(loadRecords);
+const Settings = lazy(loadSettings);
+const prefetchScreens = () => [loadWorkouts, loadProgress, loadCoach, loadRecords, loadSettings].forEach((f) => f().catch(() => {}));
+
 
 // ------------------------------------------------------------------
 // COACH — zero-friction daily training app
@@ -111,6 +124,12 @@ export default function App() {
   const [fin, setFin] = useState({ rpe: 7, pain: '', feedback: '' });
 
   // ── Load persisted data ──
+  // warm the on-demand screens once the app has settled (see prefetchScreens)
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 2500));
+    idle(prefetchScreens);
+  }, []);
+
   useEffect(() => {
     (async () => {
       // signed-in Google user → their account (live from Firestore);
@@ -150,10 +169,10 @@ export default function App() {
       maybeWeeklyReview(h); // background — Sunday review generation
       maybeMonthlyReport(h); // background — new-month report generation
 
-      // asked once per account before anything goes to Gemini; then, with
-      // no API key yet, Settings first
+      // asked once per account before anything goes to Gemini; no AI set up
+      // yet is fine — Today works, and reaching for the coach offers Pro
       if (getAIConsent() === null) setScreen('aiConsent');
-      else setScreen(aiReady() ? 'home' : 'settings');
+      else setScreen('home');
     })();
   }, []);
 
@@ -315,6 +334,12 @@ export default function App() {
 
   // ── AI call ──
   async function generateWorkout(checkin) {
+    // a saved workout runs as written without the coach; anything else
+    // needs it, so offer Pro (or a key) instead of failing
+    if (!aiReady() && !getWorkout(checkin.templateId)) {
+      setSheet('pro');
+      return;
+    }
     setScreen('generating');
     setError('');
     setStatusMsg('');
@@ -790,7 +815,8 @@ export default function App() {
       setScreen('records');
     },
     history,
-    openChat: () => setChatOpen(true),
+    // the coach chat — or, without Pro or a key, the offer
+    openChat: () => (aiReady() ? setChatOpen(true) : setSheet('pro')),
     openSheet: (s) => {
       if (s === 'notifications') {
         setSeenBefore(notifSeenAt);
@@ -807,6 +833,7 @@ export default function App() {
   return (
     <ShellContext.Provider value={shell}>
     <div className="app">
+      <Suspense fallback={null}>
       <div className={`frame${isTab ? ' frame--tabs frame--wide' : ''}${screen === 'workouts' ? ' frame--wide' : ''}`}>
         {screen === 'home' && (
           <Home
@@ -816,6 +843,11 @@ export default function App() {
             weeklyReview={weeklyReview}
             monthlyReport={monthlyReport}
             onStart={async () => {
+              // nothing to run without the coach yet: offer it
+              if (!aiReady() && !listWorkouts().some((w) => w.kind !== 'addon')) {
+                setSheet('pro');
+                return;
+              }
               setCi(await buildDefaultCheckin());
               setError('');
               setScreen('checkin');
@@ -857,7 +889,7 @@ export default function App() {
           />
         )}
 
-        {screen === 'aiConsent' && <AIConsent onDone={() => setScreen(aiReady() ? 'home' : 'settings')} />}
+        {screen === 'aiConsent' && <AIConsent onDone={() => setScreen('home')} />}
 
         {screen === 'workouts' && (
           <Workouts
@@ -892,7 +924,7 @@ export default function App() {
             removeExercise={removeExercise}
             adjustSets={adjustSets}
             onCancelSession={cancelSession}
-            onCoach={() => setChatOpen(true)}
+            onCoach={() => (aiReady() ? setChatOpen(true) : setSheet('pro'))}
             onBack={() => setScreen('home')}
             onFinish={() => {
               setFin({ rpe: 7, pain: '', feedback: '' });
@@ -968,6 +1000,7 @@ export default function App() {
         />
       )}
       {sheet === 'search' && <SearchSheet onClose={() => setSheet(null)} />}
+      {sheet === 'pro' && <ProSheet onClose={() => setSheet(null)} />}
       {sheet === 'profile' && (
         <ProfileSheet
           displayName={displayName}
@@ -991,6 +1024,7 @@ export default function App() {
           onClose={() => setChatOpen(false)}
         />
       )}
+      </Suspense>
     </div>
     </ShellContext.Provider>
   );
