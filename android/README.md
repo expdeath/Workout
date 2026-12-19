@@ -124,6 +124,25 @@ adb shell am start -n com.expdeath.coach/.app.MainActivity \
 records | progress | settings | workouts`. `COACH_DEBUG_CONSENT=ask` shows the
 AI-consent screen first.
 
+## Releasing to Google Play
+
+- **Upload key**: `~/.android-keys/coach-upload.jks` (alias `upload`, made
+  2026-12-19, valid to 2054). Its password is in the macOS Keychain item
+  `coach-android-upload-key` (or set `COACH_UPLOAD_PASSWORD`). Back the
+  keystore and password up somewhere safe — Play App Signing can reset a
+  lost upload key, but only through Play support.
+  Upload key SHA-1: `E5:86:CC:34:EF:49:A7:F6:C9:BC:AB:BA:11:22:B1:97:24:54:8F:AD`.
+- **Google sign-in in release builds** needs that SHA-1 *and* the Play app
+  signing key's SHA-1 (Play Console → Test and release → App integrity)
+  added to the Firebase Android app, then a fresh `google-services.json`.
+- Build: `./gradlew :app:bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`.
+  Bump `versionCode` in `app/build.gradle.kts` for every upload.
+- Store builds (`release`) leave out GitHub backup (`BuildConfig.GITHUB_BACKUP`)
+  and the Wear OS app's phone UI + Health Connect write permissions
+  (`BuildConfig.WATCH_APP`, 1.1). App Check uses Play Integrity in release,
+  the debug provider in debug; Crashlytics uploads the R8 mapping on release builds.
+- Look: Liquid Glass via Haze 2.3 (`ui/Glass.kt`, needs compileSdk 37.1+).
+
 ## Gotchas (same as iOS)
 
 - **Lenient decoding is load-bearing.** Real synced data omits keys and mixes

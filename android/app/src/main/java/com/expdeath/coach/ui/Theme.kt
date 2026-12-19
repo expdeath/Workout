@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
@@ -202,6 +203,7 @@ fun sf(name: String): ImageVector = when (name) {
     "target" -> Icons.Outlined.TrackChanges
     "applewatch" -> Icons.Outlined.Watch
     "icloud" -> Icons.Outlined.CloudDone
+    "hand.raised" -> Icons.Outlined.PrivacyTip
     "bubble.left.and.text.bubble.right" -> Icons.Outlined.Feedback
     "info.circle" -> Icons.Outlined.Info
     "rectangle.portrait.and.arrow.right" -> Icons.AutoMirrored.Filled.Logout

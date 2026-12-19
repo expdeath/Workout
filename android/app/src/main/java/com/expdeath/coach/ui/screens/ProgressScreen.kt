@@ -1,5 +1,6 @@
 package com.expdeath.coach.ui.screens
 
+import com.expdeath.coach.ui.LocalTabBarSpace
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -83,7 +84,7 @@ fun ProgressScreen(app: AppState) {
     val target = Dashboard.weeklyTarget(settings)
 
     CoachScreen {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp + LocalTabBarSpace.current), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TabHeader(app, "Progress")
             SegmentedTabs(listOf("8w" to "8 Weeks", "3m" to "3 Months", "1y" to "Year"), range) { range = it }
             if (all.size < 2 && recModes.isEmpty()) {

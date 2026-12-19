@@ -110,7 +110,7 @@ object HealthConnectSync {
         val launch = launcher ?: return false
         val d = CompletableDeferred<Set<String>>()
         pending = d
-        launch(permissions + writePermissions)
+        launch(if (com.expdeath.coach.BuildConfig.WATCH_APP) permissions + writePermissions else permissions)
         val granted = d.await()
         requested = true
         Defaults.set(PERMISSIONS_VERSION, "healthconnect-perms-version")

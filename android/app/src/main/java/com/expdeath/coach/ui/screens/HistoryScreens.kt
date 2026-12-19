@@ -1,5 +1,13 @@
 package com.expdeath.coach.ui.screens
 
+import com.expdeath.coach.ui.Glass
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import com.expdeath.coach.ui.LocalTabBarSpace
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -123,14 +131,23 @@ fun HistoryScreen(app: AppState) {
     fun toggle(id: String) { expanded = if (id in open) open - id else open + id }
 
     CoachScreen {
-        Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TabHeader(app, "Log")
+        TabHeader(app, "Log", reserve = false)
+        val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + Glass.topBarHeight + 4.dp
+        // lazy: a year of sessions only builds the cards on screen
+        LazyColumn(
+            Modifier.fillMaxSize().imePadding(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top, bottom = 24.dp + LocalTabBarSpace.current),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CapsText(weekStart.format(DateTimeFormatter.ofPattern("MMMM yyyy")), Theme.amberText, 14f)
                 T("Week ${weekStart.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}", Theme.meta(13f), Theme.muted)
                 Fill()
                 OutlineButton("Log workout", icon = "plus") { app.screen = Screen.AddPast }
             }
+            }
+            item {
             // week strip
             val dates = app.history.map { it.date }.toSet()
             val today = Helpers.todayStr()
@@ -157,11 +174,15 @@ fun HistoryScreen(app: AppState) {
                     Icon(sf("chevron.right"), null, tint = if (weekOffset < 0) Theme.dim else Color.Transparent)
                 }
             }
+            }
+            item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 for ((v, l) in listOf("all" to "All", "strength" to "Strength", "cardio" to "Cardio")) Chip(l, filter == v) { filter = v }
                 Fill()
                 if (day != null) Chip("Clear day") { day = null }
             }
+            }
+            item {
             // weekly target
             val done = Stats.weekStats(app.history, target).thisWeek
             val pct = minOf(100, (done.toDouble() / maxOf(target, 1) * 100).rounded().toInt())
@@ -175,10 +196,13 @@ fun HistoryScreen(app: AppState) {
                 }
             }
 
+            }
+            item {
             if (shown.isEmpty()) {
                 T(if (rev.isEmpty()) "Nothing logged yet." else "No sessions here.", Theme.body(15f), Theme.muted, Modifier.fillMaxWidth().padding(top = 40.dp), align = androidx.compose.ui.text.style.TextAlign.Center)
             }
-            for (h in shown) {
+            }
+            items(shown, key = { it.id }) { h ->
                 val d = draft
                 when {
                     d != null && d.id == h.id -> EditCard(d, onChange = { draft = it }, onCancel = { draft = null }) {

@@ -1,5 +1,34 @@
 package com.expdeath.coach.ui
 
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedContent
+import com.expdeath.coach.ui.screens.ProSheet
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -52,36 +81,33 @@ import com.expdeath.coach.ui.screens.WorkoutScreen
 import com.expdeath.coach.ui.screens.WorkoutsScreen
 import java.io.File
 
-/** Switches on AppState.screen (RootView.swift), with the bottom tab bar
- *  on the five top-level screens and the app-wide sheets. */
+/** Switches on AppState.screen (RootView.swift): screens slide in and out
+ *  like a navigation stack, the five tab screens share a floating glass
+ *  tab bar, and the app-wide sheets sit on top. */
 @Composable
 fun RootScreen(app: AppState) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Theme.amber, background = Theme.bg, surface = Theme.bg, onSurface = Theme.text)) {
         CompositionLocalProvider(LocalContentColor provides Theme.text) {
             val tab = TabBar.tabs.any { it.screen == app.screen }
-            Column(Modifier.fillMaxSize().background(Theme.bg)) {
-                Box(Modifier.weight(1f)) {
-                    when (app.screen) {
-                        Screen.Loading -> CoachScreen {
-                            CircularProgressIndicator(color = Theme.amber, modifier = Modifier.align(Alignment.Center))
-                        }
-                        Screen.Login -> LoginScreen(app)
-                        Screen.Home -> HomeScreen(app)
-                        Screen.CheckIn -> CheckInScreen(app)
-                        Screen.Generating -> GeneratingScreen(app)
-                        Screen.Workout -> WorkoutScreen(app)
-                        Screen.Finish -> FinishScreen(app)
-                        Screen.History -> HistoryScreen(app)
-                        Screen.HistoryDetail -> HistoryDetailScreen(app)
-                        Screen.AddPast -> AddPastScreen(app)
-                        Screen.Settings -> SettingsScreen(app)
-                        Screen.Records -> RecordsScreen(app)
-                        Screen.Progress -> ProgressScreen(app)
-                        Screen.AIConsent -> AIConsentScreen(app)
-                        Screen.Workouts -> androidx.compose.runtime.key(app.workoutsOpenId ?: "list") { WorkoutsScreen(app, app.workoutsOpenId) }
+            val glass = rememberHazeState()
+            val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            Box(Modifier.fillMaxSize().background(Theme.bg)) {
+                Box(Modifier.fillMaxSize().hazeSource(glass)) {
+                    CompositionLocalProvider(LocalTabBarSpace provides TabBar.height + 20.dp + navBar) {
+                        AnimatedContent(
+                            targetState = app.screen,
+                            transitionSpec = { screenTransition(initialState, targetState) },
+                            label = "screen",
+                        ) { screen -> ScreenFor(app, screen) }
                     }
                 }
-                if (tab) TabBar(app) else Box(Modifier.navigationBarsPadding())
+                AnimatedVisibility(
+                    tab, Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(),
+                    exit = slideOutVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it } + fadeOut(),
+                ) {
+                    CompositionLocalProvider(LocalGlassSource provides glass) { TabBar(app) }
+                }
             }
 
             // system back: pushed screens return where they came from; tabs go to Today
@@ -99,15 +125,69 @@ fun RootScreen(app: AppState) {
                 AppSheet.Notifications -> NotificationsSheet(app) { app.sheet = null }
                 AppSheet.Profile -> ProfileSheet(app) { app.sheet = null }
                 AppSheet.Search -> SearchSheet(app) { app.sheet = null }
+                AppSheet.Pro -> ProSheet { app.sheet = null }
                 null -> {}
             }
         }
     }
 }
 
-/** The bottom tab bar on the five top-level screens. */
+@Composable
+private fun ScreenFor(app: AppState, screen: Screen) {
+    // pushed screens keep clear of the gesture bar themselves; tab screens
+    // scroll under the floating tab bar instead
+    val inset = if (TabBar.tabs.any { it.screen == screen }) Modifier else Modifier.navigationBarsPadding()
+    Box(Modifier.fillMaxSize().then(inset)) {
+        when (screen) {
+            Screen.Loading -> CoachScreen {
+                CircularProgressIndicator(color = Theme.amber, modifier = Modifier.align(Alignment.Center))
+            }
+            Screen.Login -> LoginScreen(app)
+            Screen.Home -> HomeScreen(app)
+            Screen.CheckIn -> CheckInScreen(app)
+            Screen.Generating -> GeneratingScreen(app)
+            Screen.Workout -> WorkoutScreen(app)
+            Screen.Finish -> FinishScreen(app)
+            Screen.History -> HistoryScreen(app)
+            Screen.HistoryDetail -> HistoryDetailScreen(app)
+            Screen.AddPast -> AddPastScreen(app)
+            Screen.Settings -> SettingsScreen(app)
+            Screen.Records -> RecordsScreen(app)
+            Screen.Progress -> ProgressScreen(app)
+            Screen.AIConsent -> AIConsentScreen(app)
+            Screen.Workouts -> androidx.compose.runtime.key(app.workoutsOpenId ?: "list") { WorkoutsScreen(app, app.workoutsOpenId) }
+        }
+    }
+}
+
+/** How deep a screen sits: tab roots 0, then each push one more. */
+private fun depth(s: Screen): Int = when (s) {
+    Screen.Loading, Screen.Login, Screen.AIConsent -> -1
+    Screen.Home, Screen.History, Screen.Progress, Screen.Records, Screen.Settings -> 0
+    Screen.CheckIn, Screen.HistoryDetail, Screen.AddPast, Screen.Workouts -> 1
+    Screen.Generating, Screen.Workout -> 2
+    Screen.Finish -> 3
+}
+
+/** Deeper slides in from the right, back slides out to the right, tab to
+ *  tab (and sign-in) cross-fades. */
+private fun AnimatedContentTransitionScope<Screen>.screenTransition(from: Screen, to: Screen): ContentTransform {
+    val a = depth(from)
+    val b = depth(to)
+    val slide = spring<IntOffset>(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)
+    val fade = tween<Float>(220)
+    return when {
+        a < 0 || b < 0 || a == b -> fadeIn(fade) togetherWith fadeOut(tween(160))
+        b > a -> (slideInHorizontally(slide) { it / 3 } + fadeIn(fade)) togetherWith (slideOutHorizontally(slide) { -it / 8 } + fadeOut(fade))
+        else -> (slideInHorizontally(slide) { -it / 8 } + fadeIn(fade)) togetherWith (slideOutHorizontally(slide) { it / 3 } + fadeOut(fade))
+    }
+}
+
+/** The floating glass tab bar on the five top-level screens. */
 object TabBar {
     data class Tab(val screen: Screen, val icon: String, val label: String)
+
+    val height = 66.dp
 
     val tabs = listOf(
         Tab(Screen.Home, "bolt", "Today"),
@@ -119,20 +199,22 @@ object TabBar {
 
     @Composable
     operator fun invoke(app: AppState) {
-        Column(Modifier.fillMaxWidth().background(Theme.bgCard)) {
-            Hairline()
-            Row(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                for (t in tabs) {
-                    val on = app.screen == t.screen
-                    val c = if (on) Theme.amberText else Theme.dim
-                    Column(
-                        Modifier.weight(1f).clickable { app.screen = t.screen }.padding(top = 9.dp, bottom = 6.dp)
-                            .semantics { contentDescription = t.label; selected = on },
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(sf(if (on && t.icon == "trophy") "trophy.fill" else t.icon), null, tint = c, modifier = Modifier.size(22.dp))
-                        CapsText(t.label, c, 11f)
-                    }
+        Row(
+            Modifier.navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth().height(height)
+                .glass().padding(4.dp),
+        ) {
+            for (t in tabs) {
+                val on = app.screen == t.screen
+                val c by animateColorAsState(if (on) Theme.amberText else Theme.textBody, label = "tab")
+                val bg by animateColorAsState(if (on) Color.White.copy(alpha = 0.12f) else Color.Transparent, label = "tabBg")
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(bg)
+                        .clickable { if (!on) app.screen = t.screen }
+                        .semantics { contentDescription = t.label; selected = on },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(sf(if (on && t.icon == "trophy") "trophy.fill" else t.icon), null, tint = c, modifier = Modifier.size(22.dp))
+                    T(t.label, Theme.body(11f, FontWeight.Medium), c, maxLines = 1)
                 }
             }
         }

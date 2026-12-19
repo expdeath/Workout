@@ -1,5 +1,6 @@
 package com.expdeath.coach.ui.screens
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -78,7 +79,7 @@ fun LoginScreen(app: AppState) {
     var busy by remember { mutableStateOf(false) }
     CoachScreen {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 24.dp),
+            Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
         ) {
             Wordmark()
@@ -124,7 +125,7 @@ val aiShared = listOf(
 fun AIConsentScreen(app: AppState) {
     val ctx = LocalContext.current
     CoachScreen {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             VGap(28.dp)
             IconWell("brain.head.profile", size = 56.dp)
             Title("Your AI coach", 34f)
@@ -172,7 +173,7 @@ fun GeneratingScreen(app: AppState) {
     }
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(1f, 0.45f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "a")
     CoachScreen {
-        Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Wordmark(Modifier.alpha(pulse))
             VGap(28.dp)
             ReadinessBar(Helpers.quickReadiness(app.ci), "Readiness", Modifier.widthIn(max = 320.dp))

@@ -32,8 +32,12 @@ import kotlin.math.max
  *    2. Watch inbox: the Gym Check-in Shortcut PUTs files into
  *       health-inbox/; every sync drains them into Firestore.
  *  The repo + a fine-grained token live in accounts/{id}.github, shared by
- *  every device of the account — and by the web and iPhone apps. */
+ *  every device of the account — and by the web and iPhone apps.
+ *  Debug builds only (BuildConfig.GITHUB_BACKUP): in a store build the
+ *  config reads as empty, so every sync is a no-op "unconfigured". */
 object GitHubSync {
+    val enabled: Boolean get() = com.expdeath.coach.BuildConfig.GITHUB_BACKUP
+
     data class Config(val token: String, val repo: String)
 
     private const val API = "https://api.github.com"
@@ -47,6 +51,7 @@ object GitHubSync {
     // ── Config (accounts/{id}.github) ────────────────────────────
 
     fun config(): Config {
+        if (!enabled) return Config("", "")
         val g = Cloud.github
         return Config(g["token"]?.string ?: "", g["repo"]?.string ?: "")
     }

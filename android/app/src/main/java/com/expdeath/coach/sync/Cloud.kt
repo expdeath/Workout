@@ -70,7 +70,7 @@ object Cloud {
     )
 
     sealed class CloudError(message: String) : Exception(message) {
-        class Blocked(email: String) : CloudError("$email has been turned off on COACH. Ask Abhi if that's a mistake.")
+        class Blocked(email: String) : CloudError("$email has been turned off on COACH. Use Send feedback on the website if that's a mistake.")
         class NoPresenter : CloudError("Couldn't show the Google sign-in screen — try again.")
         class SignInFailed(m: String) : CloudError(m)
         /** The user closed Google's / Apple's sheet. */
@@ -328,7 +328,7 @@ object Cloud {
         // the offline cache can remember "missing": only sign up on the server's word
         if (!snap.exists()) snap = ref.get(Source.SERVER).await()
         val data: Map<String, Any?> = if (snap.exists()) snap.data ?: emptyMap() else signUp(user, email)
-        val accountId = data["accountId"] as? String ?: throw CloudError.SignInFailed("Your account entry is damaged — ask Abhi.")
+        val accountId = data["accountId"] as? String ?: throw CloudError.SignInFailed("Your account entry is damaged — please send feedback from the website.")
         if (data["blocked"] == true) throw CloudError.Blocked(email)
         val info = AccountInfo(
             accountId = accountId,

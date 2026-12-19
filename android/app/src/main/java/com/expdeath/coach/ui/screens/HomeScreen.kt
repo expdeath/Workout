@@ -1,5 +1,7 @@
 package com.expdeath.coach.ui.screens
 
+import com.expdeath.coach.ui.LocalTabBarSpace
+import com.expdeath.coach.app.AppSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,9 +88,11 @@ fun HomeScreen(app: AppState) {
     val settings = LocalStore.backup.aiSettings
     val health = LocalStore.backup.health
     val target = Dashboard.weeklyTarget(settings)
-    val week = Stats.weekStats(app.history, target)
-    val kcal = Calories.stats(app.history, Calories.latestBodyWeightKg(health)).thisWeek
-    val readiness = Dashboard.readiness(app.history, health)
+    // whole-history stats: recomputed only when the history or health rows change
+    val today = Helpers.todayStr()
+    val week = remember(app.history, target, today) { Stats.weekStats(app.history, target) }
+    val kcal = remember(app.history, health) { Calories.stats(app.history, Calories.latestBodyWeightKg(health)).thisWeek }
+    val readiness = remember(app.history, health, today) { Dashboard.readiness(app.history, health) }
     val doneToday = app.todayPlan?.finished == true
     val inProgress = app.todayPlan != null && app.todayPlan?.finished == false
     // dismissing today's recovery notice is account state, so every device hides it
@@ -99,7 +103,7 @@ fun HomeScreen(app: AppState) {
     LaunchedEffect(Unit) { app.maybeSyncOnForeground() }
 
     CoachScreen {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp + LocalTabBarSpace.current), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TabHeader(app, "Today")
             // hero
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -126,6 +130,8 @@ fun HomeScreen(app: AppState) {
                 icon = "play.fill",
             ) {
                 if (inProgress) app.screen = Screen.Workout
+                // nothing to run without the coach yet: offer it
+                else if (!Cloud.aiReady && Workouts.list().none { !it.isAddOn }) app.sheet = AppSheet.Pro
                 else scope.launch {
                     app.ci = app.prepareCheckin()
                     app.error = ""

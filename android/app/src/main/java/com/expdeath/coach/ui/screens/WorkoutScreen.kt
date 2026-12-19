@@ -1,5 +1,16 @@
 package com.expdeath.coach.ui.screens
 
+import com.expdeath.coach.ui.OutlineButton
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import com.expdeath.coach.ui.glass
+import com.expdeath.coach.ui.PinnedBar
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -330,18 +341,31 @@ fun WorkoutScreen(app: AppState) {
 
     val p = t.plan
     Box(Modifier.fillMaxSize()) {
-        CoachScreen {
+        // the rest timer floats over the session in glass
+        CoachScreen(overlay = {
+            AnimatedVisibility(
+                rest != null, Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+            ) {
+                // keeps showing the last timer while it slides away
+                val last = remember { mutableStateOf<RestTimer?>(null) }
+                rest?.let { last.value = it }
+                last.value?.let { RestBar(it, Modifier) { app.stopRest() } }
+            }
+        }) {
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
                 // header
                 val total = t.log.sumOf { it.size }
                 val done = t.log.sumOf { r -> r.count { it.done } }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                PinnedBar {
                     BackButton("Home") { app.screen = Screen.Home }
                     Fill()
-                    CapsText("$done/$total sets", if (done == total && total > 0) Theme.green else Theme.muted, 15f)
+                    CapsText("$done/$total sets", if (done == total && total > 0) Theme.green else Theme.text, 16f)
                     Fill()
-                    CIconButton("bubble.left", "Ask the coach") { app.chatOpen = true }
-                    CIconButton("xmark", "Cancel this session") { confirmCancel = !confirmCancel }
+                    Row(Modifier.glass().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CIconButton("bubble.left", "Ask the coach", Theme.amberText) { app.openCoach() }
+                        CIconButton("xmark", "Cancel this session", Theme.amberText) { confirmCancel = !confirmCancel }
+                    }
                 }
                 if (confirmCancel) {
                     val anyLogged = t.log.any { r -> r.any { it.isLogged } }
@@ -451,7 +475,6 @@ fun WorkoutScreen(app: AppState) {
                 VGap(if (rest == null) 24.dp else 96.dp)
             }
         }
-        rest?.let { RestBar(it, Modifier.align(Alignment.BottomCenter)) { app.stopRest() } }
     }
 
     // ── ⋯ menu (bottom sheet) ──
@@ -592,14 +615,18 @@ private fun RestBar(timer: RestTimer, modifier: Modifier, onSkip: () -> Unit) {
     val remaining = ceil((timer.endsAt - now) / 1000.0).toInt()
     val frac = (remaining / timer.total).coerceIn(0.0, 1.0).toFloat()
     val over = remaining <= 0
-    Box(modifier.fillMaxWidth().height(64.dp).background(Theme.bgCard).semantics { contentDescription = "Rest timer" }) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background((if (over) Theme.green else Theme.amber).copy(alpha = 0.25f)))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Theme.border))
-        Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val fill by animateFloatAsState(if (over) 1f else frac, tween(250, easing = LinearEasing), label = "rest")
+    // a glass capsule; the amber fill drains as the rest runs out and turns green at GO
+    Box(
+        modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().height(60.dp).glass()
+            .clip(CircleShape).semantics { contentDescription = "Rest timer" },
+    ) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fill.coerceAtLeast(0.12f)).clip(CircleShape).background((if (over) Theme.green else Theme.amber).copy(alpha = 0.3f)))
+        Row(Modifier.fillMaxSize().padding(start = 22.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val r = maxOf(remaining, 0)
-            T(if (over) "GO" else fmt("%d:%02d", r / 60, r % 60), Theme.data(22f), if (over) Theme.green else Theme.text)
-            T(if (over) "Next set · ${timer.exName}" else timer.exName, Theme.body(14f), Theme.muted, Modifier.weight(1f), maxLines = 1)
-            TextButtonC("SKIP", Theme.muted, Theme.head(15f, FontWeight.SemiBold), onClick = onSkip)
+            T(if (over) "GO" else fmt("%d:%02d", r / 60, r % 60), Theme.data(24f), if (over) Theme.green else Theme.text)
+            T(if (over) "Next set · ${timer.exName}" else timer.exName, Theme.body(14f), Theme.textBody, Modifier.weight(1f), maxLines = 1)
+            OutlineButton("Skip", color = Theme.text, onClick = onSkip)
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.expdeath.coach.ui.screens
 
+import com.expdeath.coach.ui.LocalTabBarSpace
+import androidx.compose.animation.AnimatedVisibility
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.expdeath.coach.BuildConfig
+import com.expdeath.coach.app.Diagnostics
 import com.expdeath.coach.account.Account
 import com.expdeath.coach.account.Subscriptions
 import com.expdeath.coach.app.AppSheet
@@ -95,7 +98,7 @@ import java.time.format.FormatStyle
 private val titles = mapOf(
     "coach" to "AI Coach", "target" to "Weekly target", "watch" to "Health Connect", "gym" to "Plates & Bar",
     "sync" to "Cloud backup", "data" to "Your data", "account" to "Feedback", "about" to "About", "alerts" to "Alerts & reports",
-    "delete" to "Delete account", "pro" to "COACH Pro",
+    "delete" to "Delete account", "pro" to "COACH Pro", "privacy" to "Privacy",
 )
 
 private data class PrefRow(val key: String, val title: String, val sub: String)
@@ -128,7 +131,6 @@ fun SettingsScreen(app: AppState) {
     var eventCount by remember { mutableStateOf<Int?>(null) }
     var healthRequested by remember { mutableStateOf(HealthConnectSync.requested) }
     LaunchedEffect(Unit) {
-        if (!Cloud.aiReady) detail = "coach"
         eventCount = Cloud.countEvents()
     }
     val settings = LocalStore.backup.aiSettings
@@ -136,7 +138,7 @@ fun SettingsScreen(app: AppState) {
     val coachStatus = when {
         !AIConsent.allowed -> "Off — nothing is sent to Google Gemini"
         Cloud.proActive -> "Ready · COACH Pro"
-        Cloud.geminiKey.isEmpty() -> if (Cloud.canSetGeminiKey) "No API key yet — add one to start" else "No API key yet — ask Abhi"
+        Cloud.geminiKey.isEmpty() -> if (Cloud.canSetGeminiKey) "Not set up — COACH Pro or your own key" else "No key yet — ask whoever invited you"
         else -> if (settings.profile.isEmpty()) "Ready · add your profile" else "Ready · profile set"
     }
     val watchStatus = when {
@@ -148,7 +150,7 @@ fun SettingsScreen(app: AppState) {
     val alertsOn = prefRows.flatMap { it.second }.count { Prefs.isOn(it.key) }
 
     CoachScreen {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp + LocalTabBarSpace.current), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             TabHeader(app, "Settings")
             if (account != null) {
                 Row(Modifier.fillMaxWidth().panel().clickable { app.sheet = AppSheet.Profile }.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -186,11 +188,11 @@ fun SettingsScreen(app: AppState) {
                 ))
             }
             Group("Data & account", "Cloud vault") {
-                val rows = mutableListOf<@Composable () -> Unit>(
-                    { SettingsRow("icloud", "Cloud backup", backupStatus(), Theme.green, { detail = "sync" }) },
-                    { SettingsRow("square.and.arrow.up", "Export workout log", "CSV · JSON backup · import", onClick = { detail = "data" }) },
-                )
-                if (account != null) rows.add { SettingsRow("bubble.left.and.text.bubble.right", "Send feedback", "Straight to Abhi", onClick = { detail = "account" }) }
+                val rows = mutableListOf<@Composable () -> Unit>()
+                if (GitHubSync.enabled) rows.add { SettingsRow("icloud", "Cloud backup", backupStatus(), Theme.green, { detail = "sync" }) }
+                rows.add { SettingsRow("square.and.arrow.up", "Export workout log", "CSV · JSON backup · import", onClick = { detail = "data" }) }
+                rows.add { SettingsRow("hand.raised", "Privacy", if (Diagnostics.crashReports) "Crash reports on" else "Crash reports off", onClick = { detail = "privacy" }) }
+                if (account != null) rows.add { SettingsRow("bubble.left.and.text.bubble.right", "Send feedback", "Straight to the developer", onClick = { detail = "account" }) }
                 rows.add { SettingsRow("info.circle", "About COACH", null, Theme.muted, { detail = "about" }) }
                 RowGroup(rows)
             }
@@ -220,7 +222,7 @@ fun SettingsScreen(app: AppState) {
             }
             Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (id) {
-                    "coach" -> CoachSection()
+                    "coach" -> CoachSection { detail = "pro" }
                     "target" -> TargetSection { detail = null }
                     "watch" -> WatchSection(watchStatus) { healthRequested = HealthConnectSync.requested }
                     "gym" -> GymSection()
@@ -228,10 +230,11 @@ fun SettingsScreen(app: AppState) {
                     "data" -> DataSection(app, eventCount)
                     "account" -> FeedbackSection()
                     "alerts" -> AlertsSection()
+                    "privacy" -> PrivacySection()
                     "delete" -> DeleteSection(app) { detail = null }
                     "pro" -> ProSection()
                     else -> {
-                        T("COACH plans each session with Google Gemini from your check-in, history and recovery data. Your log lives in Firestore, backed up to your GitHub repo.", Theme.body(14f), Theme.muted)
+                        T("COACH plans each session with Google Gemini from your check-in, history and recovery data. Your log lives in Firestore${if (GitHubSync.enabled) ", backed up to your GitHub repo" else ", synced across your devices"}.", Theme.body(14f), Theme.muted)
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             TextButtonC("Privacy policy") { openUrl(ctx, Subscriptions.privacyURL) }
                             TextButtonC("Terms of service") { openUrl(ctx, Subscriptions.termsURL) }
@@ -281,9 +284,7 @@ private fun SecretField(value: String, onChange: (String) -> Unit, placeholder: 
 }
 
 @Composable
-private fun ColumnScope.CoachSection() {
-    val account = Account.current()
-    var key by remember { mutableStateOf(Cloud.geminiKey) }
+private fun ColumnScope.CoachSection(openPro: () -> Unit) {
     var ai by remember { mutableStateOf(LocalStore.backup.aiSettings) }
     var whatShared by remember { mutableStateOf(false) }
     val (saved, flash) = rememberFlash()
@@ -306,11 +307,12 @@ private fun ColumnScope.CoachSection() {
     if (Cloud.proActive) {
         T("You're on COACH Pro — no key needed; the coach runs on COACH's server.", Theme.meta(12.5f), Theme.muted)
     }
-    if (Cloud.canSetGeminiKey && !Cloud.proActive) {
-        QLabel(if (account?.selfServe == true) "Your Gemini API key" else "Gemini API key (shared)")
-        SecretField(key, { key = it }, "AIzaSy…")
-        T("${if (account?.selfServe == true) "Only your account uses it." else "Shared by everyone you invited."} Free at aistudio.google.com/apikey.", Theme.body(13f), Theme.muted)
+    if (!Cloud.proActive && !Cloud.aiReady) {
+        VGap(4.dp)
+        BigButton("Get COACH Pro — no key needed") { openPro() }
     }
+    // bring your own key: free, but not what most people want first
+    if (Cloud.canSetGeminiKey && !Cloud.proActive) Disclosure("Advanced — your own Gemini key") { OwnKeyForm() }
     QLabel("About you")
     CoachTextField(ai.profile, { ai = ai.copy(profile = it.take(1500)) }, "e.g. Desk job, lower back gets tight", singleLine = false, minLines = 3)
     QLabel("Goals (one per line)")
@@ -321,11 +323,6 @@ private fun ColumnScope.CoachSection() {
     CoachTextField(ai.routine, { ai = ai.copy(routine = it.take(4000)) }, "Empty = built-in Push/Pull/Legs", singleLine = false, minLines = 3)
     VGap(10.dp)
     BigButton(if (saved) "✓ Saved" else "Save coach setup") {
-        val newKey = key.trim()
-        if (Cloud.canSetGeminiKey && !Cloud.proActive && newKey != Cloud.geminiKey) {
-            if (account?.selfServe == true) Cloud.setOwnGeminiKey(newKey) else Cloud.setSharedGeminiKey(newKey)
-            LocalStore.logEvent("api_key_saved")
-        }
         LocalStore.updateAISettings { s -> s.copy(profile = ai.profile.trim(), goals = ai.goals.trim(), equipment = ai.equipment.trim(), routine = ai.routine.trim()) }
         LocalStore.logEvent("ai_settings_saved")
         flash()
@@ -372,7 +369,7 @@ private fun ColumnScope.WatchSection(watchStatus: String, onChanged: () -> Unit)
         }
         else -> {
             T(if (HealthConnectSync.requested) "Reads HRV, resting HR, sleep and more each time the app opens. Change access in Health Connect → App permissions."
-              else "COACH reads your watch's day, and saves only workouts recorded by the COACH watch app. Your watch's app (Fitbit, Samsung Health, Garmin…) needs to share with Health Connect too.",
+              else "COACH reads your watch's day${if (BuildConfig.WATCH_APP) ", and saves only workouts recorded by the COACH watch app" else ""}. Your watch's app (Fitbit, Samsung Health, Garmin…) needs to share with Health Connect too.",
                 Theme.body(13f), Theme.muted)
             BigButton(if (busy) "Reading Health Connect…" else if (HealthConnectSync.requested) "Read Health Connect now" else "Connect Health Connect", enabled = !busy) {
                 scope.launch {
@@ -393,7 +390,7 @@ private fun ColumnScope.WatchSection(watchStatus: String, onChanged: () -> Unit)
             if (msg.isNotEmpty()) T(msg, Theme.body(13.5f), Theme.amber)
         }
     }
-    WatchAppBlock()
+    if (BuildConfig.WATCH_APP) WatchAppBlock()
 }
 
 /** COACH on a Wear OS watch: log sets, rest and finish from the wrist. */
@@ -506,7 +503,7 @@ private fun ColumnScope.FeedbackSection() {
     var feedback by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
-    QLabel("Send feedback to Abhi")
+    QLabel("Send feedback to the developer")
     CoachTextField(feedback, { feedback = it.take(2000) }, "Bugs, ideas, anything…", singleLine = false, minLines = 3, maxLines = 8)
     BigButton(if (sending) "Sending…" else "Send feedback", enabled = !sending && feedback.isNotBlank()) {
         scope.launch {
@@ -537,6 +534,18 @@ private fun ColumnScope.AlertsSection() {
 }
 
 @Composable
+private fun ColumnScope.PrivacySection() {
+    val ctx = LocalContext.current
+    var crash by remember { mutableStateOf(Diagnostics.crashReports) }
+    ToggleRow("Crash reports", "If COACH crashes, send an anonymous report (device model, Android version, where it failed — no name, email or workouts) so it can be fixed.", crash) { on ->
+        Diagnostics.crashReports = on
+        crash = on
+        LocalStore.logEvent("pref_changed", mapOf("key" to JSONValue.Str("crashReports"), "on" to JSONValue.Bool(on)))
+    }
+    TextButtonC("Privacy policy") { openUrl(ctx, Subscriptions.privacyURL) }
+}
+
+@Composable
 private fun ColumnScope.DeleteSection(app: AppState, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     var typed by remember { mutableStateOf("") }
@@ -546,10 +555,10 @@ private fun ColumnScope.DeleteSection(app: AppState, close: () -> Unit) {
     for (line in listOf(
         "every logged session, set and personal record",
         "Health Connect / watch data, check-ins, coach chats and reports",
-        "saved workouts, settings, your Gemini key and GitHub token",
+        if (GitHubSync.enabled) "saved workouts, settings, your Gemini key and GitHub token" else "saved workouts, settings and your Gemini key",
         "your sign-in — signing in again starts a brand-new, empty account",
     )) T("• $line", Theme.meta(13f), Theme.muted)
-    T("Your GitHub backup repository is yours and isn't touched — delete it on github.com if you want it gone too. You'll sign in once more to confirm it's you.", Theme.meta(12.5f), Theme.dim)
+    T((if (GitHubSync.enabled) "Your GitHub backup repository is yours and isn't touched — delete it on github.com if you want it gone too. " else "") + "You'll sign in once more to confirm it's you.", Theme.meta(12.5f), Theme.dim)
     QLabel("Type DELETE to confirm")
     CoachTextField(typed, { typed = it }, capitalization = KeyboardCapitalization.Characters)
     if (msg.isNotEmpty()) ErrorBox(msg)
@@ -652,5 +661,49 @@ private fun ColumnScope.ProSection() {
         }
         TextButtonC("Terms", style = Theme.body(13.5f)) { openUrl(ctx, Subscriptions.termsURL) }
         TextButtonC("Privacy", style = Theme.body(13.5f)) { openUrl(ctx, Subscriptions.privacyURL) }
+    }
+}
+
+/** A tap-to-open group (SwiftUI DisclosureGroup). */
+@Composable
+private fun ColumnScope.Disclosure(title: String, content: @Composable ColumnScope.() -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.clickable { open = !open }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        T(title, Theme.body(14.5f, FontWeight.Medium), Theme.amberText)
+        Chevron(open, Theme.amberText, 16.dp)
+    }
+    AnimatedVisibility(open) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } }
+}
+
+/** The bring-your-own-key form (free; Settings → AI Coach → Advanced, and
+ *  the bottom of ProSheet). Self-serve accounts set their own key; the
+ *  admin sets the one invited accounts share. */
+@Composable
+private fun ColumnScope.OwnKeyForm() {
+    val selfServe = Account.current()?.selfServe == true
+    var key by remember { mutableStateOf(Cloud.geminiKey) }
+    val (saved, flash) = rememberFlash()
+    QLabel(if (selfServe) "Your Gemini API key" else "Gemini API key (shared)", top = 4.dp)
+    SecretField(key, { key = it }, "AIzaSy…")
+    T("${if (selfServe) "Only your account uses it." else "Shared by everyone you invited."} Free at aistudio.google.com/apikey.", Theme.body(13f), Theme.muted)
+    OutlineButton(if (saved) "✓ Saved" else "Save key", enabled = key.trim() != Cloud.geminiKey) {
+        if (selfServe) Cloud.setOwnGeminiKey(key.trim()) else Cloud.setSharedGeminiKey(key.trim())
+        LocalStore.logEvent("api_key_saved")
+        flash()
+    }
+}
+
+/** Shown when someone without COACH Pro or a key of their own reaches for
+ *  the AI coach (generating a session, the chat, "Build with coach"): the
+ *  Pro offer, and underneath it the free alternative — your own key. */
+@Composable
+fun ProSheet(onDismiss: () -> Unit) {
+    CoachSheet(onDismiss, full = true) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Title("AI Coach", 26f)
+            T("Planning sessions, the coach chat and reviews run on the AI coach. Saved workouts and everything you log stay free.", Theme.body(14.5f), Theme.muted)
+            ProSection()
+            if (Cloud.canSetGeminiKey && !Cloud.proActive) Disclosure("Or use your own Gemini key — free") { OwnKeyForm() }
+        }
     }
 }

@@ -13,6 +13,7 @@ class CoachApplication : Application() {
         super.onCreate()
         instance = this
         Cloud.configure()
+        Diagnostics.start()
         WearBridge.start()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) { current = WeakReference(activity) }

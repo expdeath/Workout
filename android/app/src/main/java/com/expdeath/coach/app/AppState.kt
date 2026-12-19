@@ -55,7 +55,8 @@ enum class Screen {
 }
 
 /** App-wide sheets opened from the tab header. */
-enum class AppSheet { Notifications, Profile, Search }
+/** App-wide sheets. Pro: the offer + own-key form, when AI is reached for without either. */
+enum class AppSheet { Notifications, Profile, Search, Pro }
 
 data class SyncInfo(val state: String, val at: Long? = null, val sessions: Int? = null, val message: String? = null)
 
@@ -180,7 +181,7 @@ class AppState(private val debugStart: Screen? = null) {
     fun aiConsentAnswered(allowed: Boolean) {
         AIConsent.set(allowed)
         LocalStore.logEvent("ai_consent", mapOf("allowed" to JSONValue.Bool(allowed)))
-        screen = if (Cloud.aiReady) Screen.Home else Screen.Settings
+        screen = Screen.Home
     }
 
     /** Signs out only once everything logged on this device is in the cloud
@@ -233,7 +234,8 @@ class AppState(private val debugStart: Screen? = null) {
         scope.launch { maybeMonthlyReport() }
         // asked once per account before anything goes to Gemini; then, with
         // no API key yet, Settings first
-        screen = if (!AIConsent.answered) Screen.AIConsent else if (Cloud.aiReady) Screen.Home else Screen.Settings
+        // no AI set up yet is fine: Today works, and reaching for the coach offers Pro
+        screen = if (!AIConsent.answered) Screen.AIConsent else Screen.Home
         if (debugStart != null) {
             ci = buildDefaultCheckin() // what Home's "Start check-in" tap does
             screen = debugStart
@@ -404,7 +406,18 @@ class AppState(private val debugStart: Screen? = null) {
 
     // ── AI plan generation ───────────────────────────────────────────
 
+    /** The coach chat — or, without Pro or a key, the offer. */
+    fun openCoach() {
+        if (Cloud.aiReady) chatOpen = true else sheet = AppSheet.Pro
+    }
+
     fun generateWorkout(checkin: Checkin) = scope.launch {
+        // a saved workout runs as written without the coach; anything else
+        // needs it, so offer Pro (or a key) instead of failing
+        if (!Cloud.aiReady && Workouts.get(checkin.templateId) == null) {
+            sheet = AppSheet.Pro
+            return@launch
+        }
         screen = Screen.Generating
         error = ""
         statusMsg = ""
@@ -449,7 +462,7 @@ class AppState(private val debugStart: Screen? = null) {
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             LocalStore.logEvent("generation_failed", mapOf("message" to JSONValue.Str(e.message ?: "")))
-            error = e.message?.takeIf { it.isNotEmpty() } ?: "Couldn't build today's session. Check Settings for your API key, then try again."
+            error = e.message?.takeIf { it.isNotEmpty() } ?: "Couldn't build today's session. Check your connection (or your Gemini key in Settings → AI Coach), then try again."
             screen = Screen.CheckIn
         }
     }

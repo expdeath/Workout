@@ -1,5 +1,6 @@
 package com.expdeath.coach.ui.screens
 
+import com.expdeath.coach.ui.LocalTabBarSpace
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,11 +83,13 @@ fun RecordsScreen(app: AppState) {
     val rowY = remember { mutableStateMapOf<String, Float>() }
 
     val history = app.history
-    val records = Stats.prRecords(history).filter { it.weight != null }.sortedByDescending { it.weight?.date ?: "" }
-    val series = Stats.exerciseSeries(history)
-    val totalVolume = history.sumOf { Stats.sessionVolume(it) }
-    val streak = Stats.weekStats(history, Dashboard.weeklyTarget(LocalStore.backup.aiSettings)).streak
-    val milestones = Dashboard.milestones(history)
+    // whole-history stats: recomputed only when the history changes
+    val records = remember(history) { Stats.prRecords(history).filter { it.weight != null }.sortedByDescending { it.weight?.date ?: "" } }
+    val series = remember(history) { Stats.exerciseSeries(history) }
+    val totalVolume = remember(history) { history.sumOf { Stats.sessionVolume(it) } }
+    val target = Dashboard.weeklyTarget(LocalStore.backup.aiSettings)
+    val streak = remember(history, target) { Stats.weekStats(history, target).streak }
+    val milestones = remember(history) { Dashboard.milestones(history) }
     val earned = milestones.count { it.earned }
 
     // opened from search: open that lift's row and bring it into view
@@ -100,7 +103,7 @@ fun RecordsScreen(app: AppState) {
     }
 
     CoachScreen {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 24.dp + LocalTabBarSpace.current), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             TabHeader(app, "Records")
             // honor roll
             CoachCard(stroke = Theme.amber.copy(alpha = 0.35f)) {

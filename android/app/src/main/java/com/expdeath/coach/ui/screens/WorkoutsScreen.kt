@@ -1,5 +1,7 @@
 package com.expdeath.coach.ui.screens
 
+import com.expdeath.coach.sync.Cloud
+import com.expdeath.coach.app.AppSheet
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -146,7 +148,7 @@ fun WorkoutsScreen(app: AppState, openId: String?) {
                     val all = Workouts.list()
                     ScreenHeader("My workouts", onBack = ::back)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BigButton("Build with coach", Modifier.weight(1f), icon = "brain.head.profile") { mode = "build" }
+                        BigButton("Build with coach", Modifier.weight(1f), icon = "brain.head.profile") { if (Cloud.aiReady) mode = "build" else app.sheet = AppSheet.Pro }
                         OutlineButton("New", Modifier.width(96.dp), "plus") { draft = SavedWorkout(exercises = listOf(SavedWorkout.Exercise())); mode = "edit" }
                     }
                     if (all.any { it.days.isNotEmpty() || it.isAddOn }) WeekPlan(all)

@@ -48,7 +48,7 @@ object Gemini {
     // ── Errors ───────────────────────────────────────────────────────
 
     sealed class GeminiError(message: String) : Exception(message) {
-        class NoApiKey : GeminiError("No Gemini API key set. Go to Settings to add one.")
+        class NoApiKey : GeminiError("The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach.")
         class NoConsent : GeminiError("The AI coach is off — turn it on in Settings → AI Coach. Your data only goes to Google Gemini with your OK.")
         class Server(m: String) : GeminiError(m)
         class RateLimited(val retryDelay: Int) : GeminiError("Rate limit hit twice. Wait a minute and try again.")
@@ -808,7 +808,7 @@ Keep "why" under 10 words. Anchor any suggestedWeight on the logged history — 
      *  photo of it) or a description — into saved-workout drafts to review
      *  (buildWorkouts in gemini.js). Nothing is saved here. */
     suspend fun buildWorkouts(text: String, imageJPEG: ByteArray?, source: String, history: List<Session>): BuiltWorkouts {
-        if (!Cloud.aiReady) throw GeminiError.Message("Add your Gemini API key in Settings first — the coach builds workouts with it.")
+        if (!Cloud.aiReady) throw GeminiError.Message("Building workouts uses the AI coach — get COACH Pro or add your own Gemini key in Settings → AI Coach.")
         val settings = LocalStore.backup.aiSettings
         val known = LinkedHashSet<String>()
         for (s in history) for (e in s.plan.exercises) { val n = e.name.trim(); if (n.isNotEmpty()) known.add(n) }

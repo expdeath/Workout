@@ -1,5 +1,14 @@
 package com.expdeath.coach.ui
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -130,32 +139,41 @@ fun CIconButton(icon: String, label: String, color: Color = Theme.muted, size: D
     }
 }
 
-/** ‹ — the one back affordance every pushed screen uses. */
+/** ‹ — the one back affordance every pushed screen uses: a glass circle. */
 @Composable
 fun BackButton(label: String = "Back", onClick: () -> Unit) {
-    Box(
-        Modifier.size(width = 36.dp, height = 44.dp).clickable(onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.CenterStart,
-    ) { Icon(sf("chevron.left"), null, tint = Theme.muted, modifier = Modifier.size(28.dp)) }
+    GlassCircleButton("chevron.left", label, Theme.text, onClick)
 }
 
-/** Top bar of the five tab screens: COACH • TITLE, then search, chat, the
- *  notification bell (with an unread dot) and the profile avatar. */
+/** A round glass button (back, close, a single toolbar action). */
 @Composable
-fun TabHeader(app: AppState, title: String) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+fun GlassCircleButton(icon: String, label: String, color: Color = Theme.text, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).glass().clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(sf(icon), null, tint = color, modifier = Modifier.size(22.dp)) }
+}
+
+/** Top bar of the five tab screens, pinned in glass: COACH • TITLE, then a
+ *  glass group with search, the coach and notifications, and the avatar. */
+@Composable
+fun TabHeader(app: AppState, title: String, reserve: Boolean = true) {
+    PinnedBar(reserve) {
         CapsText("COACH", Theme.amberText, 13f)
-        Box(Modifier.size(4.dp).clip(CircleShape).background(Theme.amber.copy(alpha = 0.5f)))
+        Box(Modifier.padding(horizontal = 6.dp).size(4.dp).clip(CircleShape).background(Theme.amber.copy(alpha = 0.5f)))
         Title(title, 24f, maxLines = 1, tracking = 1f, modifier = Modifier.weight(1f))
-        CIconButton("magnifyingglass", "Search") { app.sheet = AppSheet.Search }
-        CIconButton("bubble.left", "Ask the coach") { app.chatOpen = true }
-        val unread = app.unreadNotifications
-        Box {
-            CIconButton("bell", if (unread > 0) "Notifications, $unread new" else "Notifications") { app.sheet = AppSheet.Notifications }
-            if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = (-11).dp, y = 11.dp).size(7.dp).clip(CircleShape).background(Theme.amber))
+        Row(Modifier.glass().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            CIconButton("magnifyingglass", "Search", Theme.amberText) { app.sheet = AppSheet.Search }
+            CIconButton("bubble.left", "Ask the coach", Theme.amberText) { app.openCoach() }
+            val unread = app.unreadNotifications
+            Box {
+                CIconButton("bell", if (unread > 0) "Notifications, $unread new" else "Notifications", Theme.amberText) { app.sheet = AppSheet.Notifications }
+                if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = (-9).dp, y = 11.dp).size(7.dp).clip(CircleShape).background(Theme.red))
+            }
         }
-        Box(Modifier.clickable { app.sheet = AppSheet.Profile }.semantics { contentDescription = "Profile" }) {
-            Avatar(app.displayName, 32.dp)
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.clip(CircleShape).clickable { app.sheet = AppSheet.Profile }.semantics { contentDescription = "Profile" }) {
+            Avatar(app.displayName, 36.dp)
         }
     }
 }
@@ -169,13 +187,14 @@ fun Avatar(name: String, size: Dp = 32.dp) {
     }
 }
 
-/** Pushed screens: back chevron, uppercase title, optional trailing icon. */
+/** Pushed screens, pinned in glass: back, uppercase title, optional
+ *  trailing action. */
 @Composable
 fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, trailingIcon: String? = null, trailingLabel: String = "", trailingAction: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) BackButton(onClick = onBack)
-        Title(title, 28f, maxLines = 1, tracking = 0.8f, modifier = Modifier.weight(1f))
-        if (trailingIcon != null && trailingAction != null) CIconButton(trailingIcon, trailingLabel, onClick = trailingAction)
+    PinnedBar {
+        if (onBack != null) { BackButton(onClick = onBack); Spacer(Modifier.width(10.dp)) }
+        Title(title, 24f, maxLines = 1, tracking = 0.8f, modifier = Modifier.weight(1f))
+        if (trailingIcon != null && trailingAction != null) GlassCircleButton(trailingIcon, trailingLabel, Theme.amberText, trailingAction)
     }
 }
 
@@ -219,17 +238,29 @@ fun ProgressLine(fraction: Double, color: Color = Theme.amber, height: Dp = 6.dp
 /** 8 WEEKS · 3 MONTHS · YEAR style segmented switch. */
 @Composable
 fun SegmentedTabs(options: List<Pair<String, String>>, value: String, onChange: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radiusSm + 2.dp)).background(Theme.bgCard).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for ((v, label) in options) {
-            val on = v == value
-            Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(Theme.radiusSm - 2.dp)).background(if (on) Theme.amber else Color.Transparent)
-                    .clickable { onChange(v) }.padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) { CapsText(label, if (on) Theme.onAmber else Theme.muted, 12f) }
+    // a translucent track with an amber thumb that slides to the choice
+    val index = options.indexOfFirst { it.first == value }.coerceAtLeast(0)
+    val slide by animateFloatAsState(index.toFloat(), spring(dampingRatio = 0.8f, stiffness = 500f), label = "thumb")
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, rimBrush, CircleShape).padding(4.dp),
+    ) {
+        val w = maxWidth / options.size
+        Box(Modifier.offset(x = w * slide).width(w).height(34.dp).clip(CircleShape).background(Theme.amber))
+        Row(Modifier.fillMaxWidth()) {
+            for ((i, opt) in options.withIndex()) {
+                val on = i == index
+                Box(
+                    Modifier.weight(1f).height(34.dp).clip(CircleShape).clickable { onChange(opt.first) }.semantics { selected = on },
+                    contentAlignment = Alignment.Center,
+                ) { CapsText(opt.second, if (on) Theme.onAmber else Theme.muted, 12f) }
+            }
         }
     }
 }
+
+/** The light catching the top edge of a glass shape. */
+val rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.04f)))
 
 /** Square launcher tile: icon well over a caps label. */
 @Composable
@@ -295,14 +326,18 @@ fun ChatBubble(text: String, user: Boolean = false) {
     }
 }
 
-/** Text input + ↑ send button, used by both chats. */
+/** Text input + ↑ send button, used by both chats — a glass capsule with an
+ *  amber send button beside it. */
 @Composable
 fun ChatInputRow(text: String, onText: (String) -> Unit, placeholder: String, busy: Boolean, send: () -> Unit) {
     val can = !busy && text.isNotBlank()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CoachTextField(text, { onText(it.take(500)) }, placeholder, Modifier.weight(1f), imeAction = ImeAction.Send, onIme = { if (can) send() })
+        Box(Modifier.weight(1f).glass().padding(horizontal = 6.dp, vertical = 2.dp)) {
+            CoachTextField(text, { onText(it.take(500)) }, placeholder, Modifier.fillMaxWidth(), imeAction = ImeAction.Send, onIme = { if (can) send() }, bare = true)
+        }
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(Theme.amber.copy(alpha = if (can) 1f else 0.5f))
+            Modifier.size(46.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Theme.amberText, Theme.amber)))
+                .border(1.dp, rimBrush, CircleShape).alpha(if (can) 1f else 0.5f)
                 .clickable(enabled = can, onClick = send).semantics { contentDescription = "Send" },
             contentAlignment = Alignment.Center,
         ) { Icon(sf("arrow.up"), null, tint = Theme.onAmber) }
@@ -330,6 +365,8 @@ fun CoachTextField(
     padV: Dp = 13.dp,
     align: TextAlign = TextAlign.Start,
     bordered: Boolean = true,
+    /** no well of its own — it sits inside something glass */
+    bare: Boolean = false,
 ) {
     BasicTextField(
         value = value,
@@ -345,8 +382,8 @@ fun CoachTextField(
         modifier = modifier,
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(radius)).background(Theme.bgInput)
-                    .then(if (bordered) Modifier.border(1.dp, Theme.borderDim, RoundedCornerShape(radius)) else Modifier)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(radius)).background(if (bare) Color.Transparent else Theme.bgInput)
+                    .then(if (bordered && !bare) Modifier.border(1.dp, Theme.borderDim, RoundedCornerShape(radius)) else Modifier)
                     .padding(horizontal = padH, vertical = padV),
                 contentAlignment = if (align == TextAlign.Center) Alignment.Center else Alignment.CenterStart,
             ) {
@@ -377,14 +414,19 @@ fun ExpandableText(text: String, lines: Int = 4) {
     )
 }
 
-/** `.big-btn` — the amber, full-width, uppercase CTA with a soft glow. */
+/** `.big-btn` — the amber, full-width, uppercase CTA: a tinted glass
+ *  capsule with a lit top edge that gives a little when pressed. */
 @Composable
 fun BigButton(text: String, modifier: Modifier = Modifier, danger: Boolean = false, icon: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val c = if (danger) Theme.red else Theme.amber
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(dampingRatio = 0.6f, stiffness = 800f), label = "press")
     Row(
-        modifier.fillMaxWidth().shadow(if (enabled) 10.dp else 0.dp, RoundedCornerShape(Theme.radius), ambientColor = c, spotColor = c)
-            .clip(RoundedCornerShape(Theme.radius)).background(c.copy(alpha = if (enabled) 1f else 0.5f))
-            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 16.dp, horizontal = 12.dp),
+        modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.alpha(if (enabled) 1f else 0.5f)
+            .clip(CircleShape).background(Brush.verticalGradient(listOf(lerp(c, Color.White, 0.18f), c)))
+            .border(1.dp, rimBrush, CircleShape)
+            .clickable(interactionSource = press, indication = null, enabled = enabled, onClick = onClick).padding(vertical = 16.dp, horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(sf(icon), null, tint = if (danger) Color.White else Theme.onAmber, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)) }
@@ -392,12 +434,14 @@ fun BigButton(text: String, modifier: Modifier = Modifier, danger: Boolean = fal
     }
 }
 
-/** A quieter, outlined secondary button (Quick log, Sign out…). */
+/** A quieter secondary button (Quick log, Sign out…): clear glass with
+ *  coloured text. */
 @Composable
 fun OutlineButton(text: String, modifier: Modifier = Modifier, icon: String? = null, color: Color = Theme.amber, trailingIcon: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
-        modifier.clip(RoundedCornerShape(Theme.radiusSm)).border(1.dp, color.copy(alpha = 0.55f), RoundedCornerShape(Theme.radiusSm))
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.06f)).border(1.dp, rimBrush, CircleShape)
+            .alpha(if (enabled) 1f else 0.5f)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null && !trailingIcon) Icon(sf(icon), null, tint = color, modifier = Modifier.size(16.dp))
@@ -507,23 +551,21 @@ fun Chevron(open: Boolean, color: Color = Theme.muted, size: Dp = 18.dp) {
     Icon(sf("chevron.down"), null, tint = color, modifier = Modifier.size(size).rotate(if (open) 180f else 0f))
 }
 
-/** A bottom sheet in the app's colors. `full` opens straight to full height. */
+/** A bottom sheet: a frosted dark panel with a lit top edge and the
+ *  system drag handle. `full` opens straight to full height. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CoachSheet(onDismiss: () -> Unit, full: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = full)
+    val shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
     ModalBottomSheet(
-        onDismissRequest = onDismiss, sheetState = state, containerColor = Theme.bg, contentColor = Theme.text,
-        dragHandle = { Box(Modifier.padding(top = 8.dp).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(Theme.borderDim)) },
+        onDismissRequest = onDismiss, sheetState = state, shape = shape,
+        containerColor = Color(0xFF111827).copy(alpha = 0.97f), contentColor = Theme.text,
+        scrimColor = Color.Black.copy(alpha = 0.45f),
+        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(width = 40.dp, height = 5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) },
     ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding(), content = content)
+        Column(Modifier.fillMaxWidth().border(1.dp, rimBrush, shape).navigationBarsPadding(), content = content)
     }
-}
-
-/** The screen root: dark background, edge-to-edge insets handled. */
-@Composable
-fun CoachScreen(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(modifier.fillMaxSize().background(Theme.bg).statusBarsPadding()) { content() }
 }
 
 @Composable

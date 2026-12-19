@@ -21,10 +21,9 @@
     <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_SKIN_TEMPERATURE" />
-    <!-- …and files workouts the COACH watch app records (HealthConnectSync.saveWatchWorkout) -->
-    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
-    <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED" />
-    <uses-permission android:name="android.permission.health.WRITE_HEART_RATE" />
+    <!-- 1.1, with the Wear OS app (BuildConfig.WATCH_APP): it also files the
+         workouts the watch records (HealthConnectSync.saveWatchWorkout) and
+         needs WRITE_EXERCISE, WRITE_ACTIVE_CALORIES_BURNED, WRITE_HEART_RATE -->
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />

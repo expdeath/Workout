@@ -3,4 +3,6 @@
     <color name="bg">#0B0F17</color>
     <color name="bg_card">#131B2E</color>
     <color name="amber">#F59E0B</color>
+    <!-- the app icon's field, behind its adaptive foreground -->
+    <color name="icon_bg">#161920</color>
 </resources>
