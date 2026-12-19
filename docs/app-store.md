@@ -13,7 +13,13 @@ What the app already does for App Review, and the steps that need you
 | **Privacy policy + terms** | `public/privacy.html`, `public/terms.html` → https://expdeath.github.io/Workout/privacy.html and /terms.html; linked from Login, the consent screen, Settings → About and the Pro paywall. |
 | **3.1.2 Subscriptions** | COACH Pro paywall (`Screens/ProView.swift`): price, period, free trial, auto-renew wording, Restore purchases, Terms and Privacy links. Setup: docs/subscriptions.md. |
 | **Export compliance** | `ITSAppUsesNonExemptEncryption = NO` in Info.plist |
-| **Privacy manifest** | `ios/CoachApp/CoachApp/PrivacyInfo.xcprivacy` — UserDefaults (reason CA92.1), no tracking, the collected data types. |
+| **Privacy manifest** | `ios/CoachApp/CoachApp/PrivacyInfo.xcprivacy` — UserDefaults (reason CA92.1), no tracking, the collected data types, anonymous crash data. |
+| **Crash reports** | Firebase Crashlytics, anonymous, on by default; Settings → Privacy turns them off (`App/Diagnostics.swift`). Release builds upload the dSYM. |
+| **App Check** | App Attest in release builds, the debug provider in debug (`App/Diagnostics.swift`). **Not enforced yet** — see step 6. |
+| **2.5.4 background modes** | None declared (the unused `fetch` mode was removed). |
+| **No working-key dead end** | New users land on Today; reaching for the coach without Pro or a key opens the Pro sheet (own key under "Advanced"). Saved workouts run as written without AI. |
+| **Design** | iOS 26 minimum, Liquid Glass throughout: native tab bar, glass toolbars and sheets, native search (`App/Navigation.swift`). |
+| **Store build contents** | GitHub backup compiled into Debug only (`GITHUB_BACKUP`). The Apple Watch app is held for 1.1 (not embedded; `WATCH_APP` flag). |
 
 ## Your steps
 
@@ -39,6 +45,12 @@ Join at developer.apple.com/programs ($99/year). Then in
 The same person signing in with Apple and with Google gets two separate
 accounts (different emails, often a private-relay one from Apple).
 
+### 2b. Switch on App Attest
+`project.yml`: uncomment `com.apple.developer.devicecheck.appattest-environment: production`,
+`xcodegen generate`. developer.apple.com → Identifiers → `com.expdeath.CoachApp`
+→ enable *App Attest*. Firebase console → App Check → Apps → iOS → App Attest
+→ register (needs your Team ID).
+
 ### 3. Firestore rules
 Paste the current `firestore.rules` into Firebase console → Firestore →
 Rules → Publish. Account deletion needs them.
@@ -49,20 +61,35 @@ Before submitting, read them through and add your name (or business
 name) and a contact email — they currently point people to Settings →
 Send feedback. The terms assume the laws of England and Wales.
 
+### 4b. App icon for Liquid Glass
+The current icon is one flat 1024px PNG. Make a layered icon in Icon Composer
+(Xcode → Open Developer Tool → Icon Composer): background (#161920), the amber
+line, the white C as separate layers, so iOS 26 can render its dark, clear and
+tinted variants. Save it as `AppIcon.icon` next to `Assets.xcassets` and set
+`ASSETSCATALOG_COMPILER_APPICON_NAME: AppIcon` (unchanged). Same for the Watch in 1.1.
+
 ### 5. App Store Connect
 - **App Privacy** answers matching the manifest: Contact info (email,
   name), Health & Fitness, User ID, Photos, User Content, Product
   Interaction, Purchases — all *linked to the user*, *not used for
-  tracking*, purpose *App Functionality*.
+  tracking*, purpose *App Functionality*; plus Diagnostics → Crash Data,
+  *not linked*, *not tracking*, App Functionality.
 - **COACH Pro**: the subscription product and a sandbox tester for the
   reviewer (docs/subscriptions.md).
-- **Review notes**: a demo Google account with a working Gemini key and
-  a few logged sessions, and a note that the AI coach needs the user's
-  own free Gemini API key (Settings → AI Coach).
+- **Review notes**: a demo Google account with a few logged sessions and
+  COACH Pro active (sandbox tester), so the reviewer can use the AI coach
+  without a key; note that without Pro the coach offers Pro or the
+  user's own Gemini key (Settings → AI Coach → Advanced).
 - Screenshots (6.9" and 6.5" iPhone), description, keywords, support
   URL, privacy policy URL, age rating.
 - Export compliance is answered in the app already
   (`ITSAppUsesNonExemptEncryption = NO`: standard HTTPS only).
+
+### 6. Turn on App Check enforcement
+After a release build has been used for a few days, check Firebase console →
+App Check → Firestore / Functions: once nearly all requests are "verified",
+press **Enforce** for each. Register the debug token (printed in Xcode's
+console) for your debug builds first, or they'll be refused.
 
 ### Before launch
 - **COACH Pro** setup (server keys, RevenueCat, App Store product):

@@ -564,7 +564,7 @@ function sleep(ms) {
 async function callGeminiText(userMsg, maxTokens, eventType) {
   requireAIConsent();
   const apiKey = getApiKey();
-  if (!apiKey && !cloudProActive()) throw new Error('No API key');
+  if (!apiKey && !cloudProActive()) throw new Error('The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach.');
 
   let lastErr;
   for (const model of MODELS.slice(0, 2)) {
@@ -636,7 +636,7 @@ function sessionDetail(s) {
 export async function askCoach(messages, { history = [], todayPlan = null, healthLog = [], focusSession = null } = {}) {
   requireAIConsent();
   const apiKey = getApiKey();
-  if (!apiKey && !cloudProActive()) throw new Error('No Gemini API key set — add it in Settings.');
+  if (!apiKey && !cloudProActive()) throw new Error('The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach.');
 
   const recent = history
     .slice(-3)
@@ -742,7 +742,7 @@ const INTENSIFY_SCHEMA = {
 export async function intensifyWorkout(today, history, healthLog = []) {
   requireAIConsent();
   const apiKey = getApiKey();
-  if (!apiKey && !cloudProActive()) throw new Error('No Gemini API key set — add it in Settings.');
+  if (!apiKey && !cloudProActive()) throw new Error('The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach.');
 
   const p = today.plan || {};
   const checkin = today.checkin || {};
@@ -1053,7 +1053,7 @@ const WORKOUTS_SCHEMA = {
 export async function buildWorkouts({ text = '', image = null, source = 'me', history = [] }) {
   requireAIConsent();
   const apiKey = getApiKey();
-  if (!apiKey && !cloudProActive()) throw new Error('Add your Gemini API key in Settings first — the coach builds workouts with it.');
+  if (!apiKey && !cloudProActive()) throw new Error('Building workouts uses the AI coach — get COACH Pro or add your own Gemini key in Settings → AI Coach.');
   const settings = getAISettings();
   const known = [...new Set(history.flatMap((s) => (s.plan?.exercises || []).map((e) => e?.name?.trim()).filter(Boolean)))].slice(0, 80);
 

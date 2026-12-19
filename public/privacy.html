@@ -24,7 +24,7 @@
 <body>
 <main>
   <h1>Privacy Policy</h1>
-  <p class="meta">COACH — the AI training coach (iPhone app and expdeath.github.io/Workout) · Last updated 9 October 2026</p>
+  <p class="meta">COACH — the AI training coach (iPhone and Android apps, and expdeath.github.io/Workout) · Last updated 19 December 2026</p>
 
   <div class="box">
     <p><b>The short version.</b> Your training and health data are yours. Only you can read them — not other users, and not the app's owner. Nothing goes to an AI service until you say yes. We don't sell data, show ads or track you. You can delete everything from inside the app at any time.</p>
@@ -37,9 +37,10 @@
   <ul>
     <li><b>Your account:</b> your email address and name from Google (or Apple) sign-in, and an account ID.</li>
     <li><b>Your training:</b> logged workouts, sets, weights and notes, check-ins (energy, sleep, soreness, body weight), goals, equipment, saved workouts and schedules, coach chats and reports, and your settings.</li>
-    <li><b>Health data</b>, if you connect Apple Health (or the optional Shortcut): heart-rate variability, resting heart rate, sleep, steps, active energy, VO₂max and similar readings.</li>
+    <li><b>Health data</b>, if you connect Apple Health or Health Connect (or the optional Shortcut): heart-rate variability, resting heart rate, sleep, steps, active energy, VO₂max and similar readings.</li>
     <li><b>An activity log</b> of what you do in the app (e.g. “session finished”), which the coach uses as context.</li>
     <li><b>Feedback</b> you choose to send us.</li>
+    <li><b>Crash reports</b>, unless you turn them off: see “Crash reports and app integrity” below.</li>
     <li><b>Subscription status</b> if you subscribe to COACH Pro: whether it's active, the plan, renewal or end date and the store. We never see your card or bank details.</li>
   </ul>
   <p>Exercise photos and clips you attach to an exercise stay on your device and are never uploaded. A program photo you add in “Build with coach” is sent to the AI to read and is not stored.</p>
@@ -57,23 +58,28 @@
     <li><b>With COACH Pro</b>, requests go through COACH's server, which checks your subscription and passes the request on without keeping its content, to COACH's paid Gemini account. Google doesn't use paid-tier requests to improve its products. The server keeps only a count of your requests per day, to apply the daily limit.</li>
   </ul>
 
-  <h2>Apple Health data</h2>
-  <p>Health data read from Apple Health is used only to coach you. It is never used for advertising or marketing, never sold, and never shared with anyone except as described above (Google Gemini, only with your consent, to plan your sessions). COACH writes only one thing: a workout you record with the COACH watch app (Apple Watch or Wear OS) is saved to Apple Health or Health Connect — its time, energy and heart rate — like any other watch workout. Nothing else is written.</p>
+  <h2>Apple Health and Health Connect data</h2>
+  <p>Health data read from Apple Health (iPhone) or Health Connect (Android) is used only to coach you. It is never used for advertising or marketing, never sold, and never shared with anyone except as described above (Google Gemini, only with your consent, to plan your sessions). COACH writes only one thing: a workout you record with the COACH watch app (Apple Watch or Wear OS) is saved to Apple Health or Health Connect — its time, energy and heart rate — like any other watch workout. Nothing else is written.</p>
 
-  <h2>Optional GitHub backup</h2>
-  <p>If you set it up, the app also saves a copy of your data — including health readings — to a GitHub repository you choose, using a token you provide. Anyone who can read that repository can read the backup, so use a private repository you own. You can turn it off in Settings → Cloud backup.</p>
+  <h2>Crash reports and app integrity</h2>
+  <p>If the iPhone or Android app crashes, it sends an anonymous crash report to Google Firebase Crashlytics: the device model, operating-system and app version, where in the app it failed, and a random installation ID. It does not include your name, email, account, workouts or health data. Reports are used only to fix bugs and Firebase deletes them after 90 days. They're on by default; turn them off in <b>Settings → Privacy</b>.</p>
+  <p>The apps also use Firebase App Check, which asks Apple (App Attest) or Google (Play Integrity) to confirm that requests come from the genuine COACH app on a real device. It sends no personal data and stores nothing about you.</p>
+
+  <h2>Optional GitHub backup (website only)</h2>
+  <p>On the website, if you set it up, the app also saves a copy of your data — including health readings — to a GitHub repository you choose, using a token you provide. Anyone who can read that repository can read the backup, so use a private repository you own. You can turn it off in Settings → Cloud backup. The iPhone and Android apps don't include GitHub backup.</p>
 
   <h2>Payments</h2>
-  <p>COACH Pro is sold through the App Store (Apple) on iPhone and through RevenueCat with Stripe on the website. They process the payment under their own privacy policies and tell us only your subscription status.</p>
+  <p>COACH Pro is sold through the App Store (Apple) on iPhone, Google Play on Android, and RevenueCat with Stripe on the website. They process the payment under their own privacy policies and tell us only your subscription status.</p>
 
   <h2>What we don't do</h2>
   <ul>
     <li>No advertising, and no selling or renting of data.</li>
-    <li>No tracking across other apps or websites, and no third-party analytics.</li>
+    <li>No tracking across other apps or websites, and no analytics — only the anonymous crash reports described above.</li>
   </ul>
 
-  <h2>Keeping and deleting your data</h2>
-  <p>We keep your data while your account exists. <b>Settings → Delete account</b> (in the app or on the website) permanently deletes your account, every workout, health reading, check-in, chat, saved workout and setting, and your sign-in. It can't be undone. Your GitHub backup repository, if you made one, is yours to delete on github.com. Subscriptions are managed by the store: cancel an App Store subscription in your iPhone's Settings → Apple ID → Subscriptions.</p>
+  <h2 id="delete">Keeping and deleting your data</h2>
+  <p>We keep your data while your account exists. <b>Settings → Delete account</b> (in the app or on the website) permanently deletes your account, every workout, health reading, check-in, chat, saved workout and setting, and your sign-in. It can't be undone. Your GitHub backup repository, if you made one, is yours to delete on github.com. Subscriptions are managed by the store: cancel an App Store subscription in your iPhone's Settings → Apple ID → Subscriptions, or a Google Play one in the Play Store → Payments &amp; subscriptions.</p>
+  <p>You can also delete your account without the app: sign in at <a href="https://expdeath.github.io/Workout/">expdeath.github.io/Workout</a> and use <b>Settings → Delete account</b>. Deletion is immediate; nothing is kept afterwards, except that Firebase keeps anonymous crash reports for up to 90 days.</p>
 
   <h2>Your rights</h2>
   <p>You can see and export your data (Settings → Export workout log), correct it in the app, and delete it (Settings → Delete account). Depending on where you live (for example under the UK or EU GDPR) you also have rights to object to or restrict processing and to complain to your data-protection authority. Contact us through Settings → Send feedback for any request.</p>

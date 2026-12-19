@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Header from '../components/Header';
 import Icon from '../components/Icon';
-import { TabHeader, PageHero, StatusPill, IconWell, useDesktop } from '../components/Shell';
+import { TabHeader, PageHero, StatusPill, IconWell, useDesktop, useShell } from '../components/Shell';
+import { aiReady } from '../utils/storage';
 import { onCloudChange } from '../db/cloud';
 import { logEvent } from '../db/db';
 import { buildWorkouts } from '../api/gemini';
@@ -29,6 +30,7 @@ const newDraft = (kind = 'session') => ({ name: '', kind, source: 'me', trainer:
  * account state in Firestore (src/utils/workouts.js).
  */
 export default function Workouts({ history, onBack, onStart, openId }) {
+  const { openSheet } = useShell();
   const desktop = useDesktop();
   const [, bump] = useState(0);
   useEffect(() => onCloudChange((what) => what === 'state' && bump((n) => n + 1)), []);
@@ -75,7 +77,7 @@ export default function Workouts({ history, onBack, onStart, openId }) {
             <button className="small-btn" style={{ padding: '12px 18px' }} onClick={() => edit(newDraft())}>
               <Icon name="add" size={18} /> New workout
             </button>
-            <button className="big-btn" onClick={() => setView('build')}>
+            <button className="big-btn" onClick={() => (aiReady() ? setView('build') : openSheet('pro'))}>
               <Icon name="psychology" size={20} /> Build with coach
             </button>
           </>
@@ -156,7 +158,7 @@ export default function Workouts({ history, onBack, onStart, openId }) {
           >
             Save {drafts.length > 1 ? `all ${drafts.length}` : 'workout'}
           </button>
-          <button className="ghost-btn" onClick={() => setView('build')}>Start over</button>
+          <button className="ghost-btn" onClick={() => (aiReady() ? setView('build') : openSheet('pro'))}>Start over</button>
         </div>
         <p className="foot-note">You can change anything later — open a workout and edit it.</p>
       </div>
@@ -200,7 +202,7 @@ export default function Workouts({ history, onBack, onStart, openId }) {
       {head}
       {!desktop && (
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="big-btn" style={{ marginTop: 0, flex: 1.4, fontSize: 15 }} onClick={() => setView('build')}>
+          <button className="big-btn" style={{ marginTop: 0, flex: 1.4, fontSize: 15 }} onClick={() => (aiReady() ? setView('build') : openSheet('pro'))}>
             <Icon name="psychology" size={20} /> Build with coach
           </button>
           <button className="outline-btn" style={{ flex: 1, justifyContent: 'center' }} onClick={() => edit(newDraft())}>
