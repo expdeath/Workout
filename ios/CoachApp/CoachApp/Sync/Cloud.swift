@@ -33,7 +33,7 @@ final class Cloud {
 
         var errorDescription: String? {
             switch self {
-            case .blocked(let email): return "\(email) has been turned off on COACH. Ask Abhi if that's a mistake."
+            case .blocked(let email): return "\(email) has been turned off on COACH. Use Send feedback on the website if that's a mistake."
             case .noPresenter: return "Couldn't show the Google sign-in screen — try again."
             case .signInFailed(let m): return m
             }
@@ -69,6 +69,7 @@ final class Cloud {
         // it's configured logs a misleading "not yet configured" warning
         guard !configured else { return }
         configured = true
+        Diagnostics.beforeFirebase()
         FirebaseApp.configure()
         if let clientID = FirebaseApp.app()?.options.clientID {
             GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: clientID)
@@ -269,7 +270,7 @@ final class Cloud {
         var data = snap.data() ?? [:]
         if !snap.exists { data = try await signUp(user: user, email: email) }
         guard let accountId = data["accountId"] as? String else {
-            throw CloudError.signInFailed("Your account entry is damaged — ask Abhi.")
+            throw CloudError.signInFailed("Your account entry is damaged — please send feedback from the website.")
         }
         if data["blocked"] as? Bool == true { throw CloudError.blocked(email) }
         let info = AccountInfo(

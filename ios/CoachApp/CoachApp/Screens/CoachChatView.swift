@@ -17,14 +17,7 @@ struct CoachChatView: View {
     private var key: String { Self.prefix + Helpers.todayStr() }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Coach").font(Theme.head(26, weight: .bold))
-                Spacer()
-                IconButton(icon: "xmark", label: "Close chat") { dismiss() }
-            }
-            .padding(.horizontal, 16).padding(.top, 12)
-
+        CoachSheet(title: "Coach", detents: [.medium, .large]) {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -33,8 +26,8 @@ struct CoachChatView: View {
                             ForEach(Self.starters, id: \.self) { q in
                                 Button { input = q } label: {
                                     Text(q).font(Theme.body(14.5)).foregroundStyle(Theme.textBody)
-                                        .padding(.horizontal, 13).padding(.vertical, 10)
-                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.borderDim))
+                                        .padding(.horizontal, 14).padding(.vertical, 10)
+                                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -46,18 +39,18 @@ struct CoachChatView: View {
                         if !error.isEmpty { ErrorBox(text: error) }
                         Color.clear.frame(height: 1).id("end")
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 16).padding(.top, 8)
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .onChange(of: messages.count) { _, _ in withAnimation { proxy.scrollTo("end") } }
                 .onChange(of: busy) { _, _ in withAnimation { proxy.scrollTo("end") } }
+                // the input floats on glass; the conversation scrolls under it
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    ChatInputRow(text: $input, placeholder: "Ask the coach…", busy: busy, send: send)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                }
             }
-
-            ChatInputRow(text: $input, placeholder: "Ask the coach…", busy: busy, send: send)
-                .padding(16)
         }
-        .coachScreen()
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
         .onAppear { messages = load() }
     }
 

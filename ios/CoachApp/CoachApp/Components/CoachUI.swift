@@ -48,35 +48,6 @@ struct SectionHead: View {
     }
 }
 
-/// Top bar of the five tab screens: COACH • TITLE, then chat, the
-/// notification bell (with an unread dot) and the profile avatar.
-struct TabHeader: View {
-    @Environment(AppState.self) private var appState
-    let title: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("COACH").capsLabel(Theme.amberText, size: 13)
-            Circle().fill(Theme.amber.opacity(0.5)).frame(width: 4, height: 4)
-            Text(title).font(Theme.head(24, weight: .bold)).textCase(.uppercase).tracking(1).foregroundStyle(Theme.text)
-            Spacer()
-            IconButton(icon: "magnifyingglass", label: "Search") { appState.sheet = .search }
-            IconButton(icon: "bubble.left", label: "Ask the coach") { appState.chatOpen = true }
-            ZStack(alignment: .topTrailing) {
-                IconButton(icon: "bell", label: appState.unreadNotifications > 0 ? "Notifications, \(appState.unreadNotifications) new" : "Notifications") {
-                    appState.sheet = .notifications
-                }
-                if appState.unreadNotifications > 0 {
-                    Circle().fill(Theme.amber).frame(width: 7, height: 7).offset(x: -11, y: 11).allowsHitTesting(false)
-                }
-            }
-            Button { appState.sheet = .profile } label: { Avatar(name: appState.displayName, size: 32) }
-                .accessibilityLabel("Profile")
-        }
-        .padding(.bottom, 6)
-    }
-}
-
 /// Initials in an amber circle.
 struct Avatar: View {
     let name: String
@@ -89,40 +60,6 @@ struct Avatar: View {
             .frame(width: size, height: size)
             .background(Theme.amber)
             .clipShape(Circle())
-    }
-}
-
-/// Pushed screens: back chevron, uppercase title, optional trailing icon.
-struct ScreenHeader: View {
-    let title: String
-    var onBack: (() -> Void)? = nil
-    var trailing: (icon: String, label: String, action: () -> Void)? = nil
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let onBack { BackButton(action: onBack) }
-            Text(title).font(Theme.head(28, weight: .bold)).textCase(.uppercase).tracking(0.8).foregroundStyle(Theme.text)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Spacer()
-            if let trailing {
-                IconButton(icon: trailing.icon, label: trailing.label, action: trailing.action)
-            }
-        }
-        .padding(.bottom, 8)
-    }
-}
-
-/// ‹ — the one back affordance every pushed screen uses.
-struct BackButton: View {
-    var label = "Back"
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Theme.muted)
-                .frame(width: 36, height: 44, alignment: .leading)
-        }
-        .accessibilityLabel(label)
     }
 }
 
@@ -206,27 +143,33 @@ struct ProgressLine: View {
     }
 }
 
-/// 8 WEEKS · 3 MONTHS · YEAR style segmented switch.
+/// 8 WEEKS · 3 MONTHS · YEAR style segmented switch — a glass track with
+/// an amber thumb that slides to the choice.
 struct SegmentedTabs: View {
     let options: [(value: String, label: String)]
     @Binding var value: String
+    @Namespace private var thumb
+
     var body: some View {
         HStack(spacing: 4) {
             ForEach(options, id: \.value) { opt in
                 let on = opt.value == value
-                Button { value = opt.value } label: {
+                Button {
+                    withAnimation(.snappy(duration: 0.28)) { value = opt.value }
+                } label: {
                     Text(opt.label).capsLabel(on ? Theme.onAmber : Theme.muted, size: 12)
-                        .frame(maxWidth: .infinity).padding(.vertical, 8)
-                        .background(on ? Theme.amber : Color.clear)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm - 2))
+                        .frame(maxWidth: .infinity).padding(.vertical, 9)
+                        .background {
+                            if on { Capsule().fill(Theme.amber).matchedGeometryEffect(id: "thumb", in: thumb) }
+                        }
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(4)
-        .background(Theme.bgCard)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm + 2))
+        .glassEffect(.regular, in: .capsule)
     }
 }
 
@@ -353,26 +296,36 @@ struct ChatBubble: View {
     }
 }
 
-/// Text input + ↑ send button, used by both chats.
+/// Text input + ↑ send button, used by both chats — a glass capsule with
+/// an amber glass send button beside it.
 struct ChatInputRow: View {
     @Binding var text: String
     var placeholder: String
     var busy: Bool
     var send: () -> Void
 
+    private var canSend: Bool { !busy && !text.trimmingCharacters(in: .whitespaces).isEmpty }
+
     var body: some View {
-        HStack(spacing: 8) {
-            TextField("", text: Binding(get: { text }, set: { text = String($0.prefix(500)) }),
-                      prompt: Text(placeholder).foregroundStyle(Theme.dim))
-                .coachInput()
-                .onSubmit(send)
-            Button(action: send) {
-                Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.onAmber)
-                    .frame(width: 44, height: 44).background(Theme.amber).clipShape(Circle())
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                TextField("", text: Binding(get: { text }, set: { text = String($0.prefix(500)) }),
+                          prompt: Text(placeholder).foregroundStyle(Theme.dim), axis: .vertical)
+                    .font(Theme.body(16))
+                    .lineLimit(1...4)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+                    .onSubmit(send)
+                Button(action: send) {
+                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.onAmber)
+                        .frame(width: 44, height: 44)
+                        .glassEffect(.regular.tint(Theme.amber).interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .opacity(canSend ? 1 : 0.5)
+                .accessibilityLabel("Send")
             }
-            .disabled(busy || text.trimmingCharacters(in: .whitespaces).isEmpty)
-            .opacity(busy || text.trimmingCharacters(in: .whitespaces).isEmpty ? 0.5 : 1)
-            .accessibilityLabel("Send")
         }
     }
 }

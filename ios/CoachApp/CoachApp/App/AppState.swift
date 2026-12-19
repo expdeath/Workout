@@ -26,6 +26,8 @@ enum Screen: Equatable {
 /// App-wide sheets opened from the tab header.
 enum AppSheet: String, Identifiable {
     case notifications, profile, search
+    /// the Pro offer + own-key form, when AI is reached for without either
+    case pro
     var id: String { rawValue }
 }
 
@@ -74,7 +76,21 @@ final class AppState {
             #endif
         }
     }
-    var history: [Session] = []
+    var history: [Session] = [] {
+        didSet { statsMemo.removeAll() }
+    }
+    /// Stats derived from the whole history (week, readiness, calories…),
+    /// kept until the history changes. Screens stay alive under a pushed
+    /// workout, and logging a set re-renders them on every keystroke — this
+    /// keeps those re-renders from re-walking the whole log.
+    @ObservationIgnored private var statsMemo: [String: Any] = [:]
+
+    func memo<T>(_ key: String, _ make: () -> T) -> T {
+        if let v = statsMemo[key] as? T { return v }
+        let v = make()
+        statsMemo[key] = v
+        return v
+    }
     var todayPlan: Session? = nil
     var chatOpen = false
     var sheet: AppSheet? = nil
@@ -95,6 +111,8 @@ final class AppState {
     var stateTick = 0
     /// My workouts: where its back button returns to, and a workout to open straight away.
     var workoutsFrom: Screen = .home
+    /// where each tab was left (Navigation.swift) — switching back returns there
+    @ObservationIgnored var tabScreens: [AppTab: Screen] = [:]
     var workoutsOpenId: String? = nil
     /// Search → Records: the exercise to select (changes each time).
     var recordPick: RecordPick? = nil
@@ -206,7 +224,7 @@ final class AppState {
     func aiConsentAnswered(_ allowed: Bool) {
         AIConsent.set(allowed)
         LocalStore.shared.logEvent(type: "ai_consent", data: ["allowed": .bool(allowed)])
-        screen = Cloud.shared.aiReady ? .home : .settings
+        screen = .home
     }
 
     /// Signs out only once everything logged on this device is in the
@@ -260,7 +278,8 @@ final class AppState {
         Task { await maybeMonthlyReport() }
         // asked once per account before anything goes to Gemini; then, with
         // no API key yet, Settings first
-        screen = !AIConsent.answered ? .aiConsent : Cloud.shared.aiReady ? .home : .settings
+        // no AI set up yet is fine: Today works, and reaching for the coach offers Pro
+        screen = !AIConsent.answered ? .aiConsent : .home
         #if DEBUG
         if let s = DebugSeed.startScreen {
             ci = buildDefaultCheckin() // what Home's "Start check-in" tap does
@@ -465,7 +484,18 @@ final class AppState {
 
     // MARK: - AI plan generation
 
+    /// The coach chat — or, without Pro or a key, the offer.
+    func openCoach() {
+        if Cloud.shared.aiReady { chatOpen = true } else { sheet = .pro }
+    }
+
     func generateWorkout(_ checkin: Checkin) async {
+        // a saved workout runs as written without the coach; anything else
+        // needs it, so offer Pro (or a key) instead of failing
+        if !Cloud.shared.aiReady && Workouts.get(checkin.templateId) == nil {
+            sheet = .pro
+            return
+        }
         screen = .generating
         error = ""
         statusMsg = ""
@@ -512,7 +542,7 @@ final class AppState {
         } catch {
             LocalStore.shared.logEvent(type: "generation_failed", data: ["message": .string(error.localizedDescription)])
             self.error = error.localizedDescription.isEmpty
-                ? "Couldn't build today's session. Check Settings for your API key, then try again."
+                ? "Couldn't build today's session. Check your connection (or your Gemini key in Settings → AI Coach), then try again."
                 : error.localizedDescription
             screen = .checkIn
         }

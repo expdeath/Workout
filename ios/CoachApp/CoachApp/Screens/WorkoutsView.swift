@@ -48,6 +48,18 @@ struct WorkoutsView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .coachScreen()
+        .pushedTitle(title)
+        // the library pops back where it came from; the editor, builder and
+        // review step back inside this screen first
+        .navigationBarBackButtonHidden(mode != .list)
+        .toolbar {
+            if mode != .list {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { back() } label: { Image(systemName: "chevron.backward") }
+                        .accessibilityLabel("Back")
+                }
+            }
+        }
     }
 
     private var title: String {
@@ -80,9 +92,10 @@ struct WorkoutsView: View {
 
     @ViewBuilder private var list: some View {
         let all = Workouts.list()
-        ScreenHeader(title: title, onBack: back)
         HStack(spacing: 8) {
-            Button { mode = .build } label: { Label("Build with coach", systemImage: "brain.head.profile") }
+            Button {
+                if Cloud.shared.aiReady { mode = .build } else { appState.sheet = .pro }
+            } label: { Label("Build with coach", systemImage: "brain.head.profile") }
                 .buttonStyle(BigButtonStyle())
             Button { draft = Self.newDraft(); mode = .edit } label: { Label("New", systemImage: "plus").frame(maxHeight: .infinity) }
                 .buttonStyle(OutlineButtonStyle())
@@ -138,7 +151,6 @@ struct WorkoutsView: View {
     // MARK: - Review what the coach built
 
     @ViewBuilder private var review: some View {
-        ScreenHeader(title: title, onBack: back)
         if !coachMsg.isEmpty {
             HStack(alignment: .top, spacing: 10) {
                 IconWell(icon: "brain.head.profile", size: 32)
@@ -266,7 +278,6 @@ struct WorkoutEditor: View {
     let onCancel: () -> Void
 
     var body: some View {
-        ScreenHeader(title: draft.id.isEmpty ? "New workout" : "Edit workout", onBack: onCancel)
         CoachCard {
             QLabel(text: "Name").padding(.top, -12)
             TextField("", text: $draft.name, prompt: Text("e.g. Upper A, Leg day, Daily core").foregroundStyle(Theme.dim)).coachInput()
@@ -364,7 +375,6 @@ struct WorkoutBuilder: View {
     @State private var error = ""
 
     var body: some View {
-        ScreenHeader(title: "Build with coach", onBack: onBack)
         CoachCard {
             SegGroup(options: [("trainer", "From my trainer"), ("me", "Describe it")], value: $source)
             Text(source == "trainer"

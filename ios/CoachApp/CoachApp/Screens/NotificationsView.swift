@@ -10,33 +10,23 @@ struct NotificationsView: View {
 
     var body: some View {
         let items = appState.notifications
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Notifications").font(Theme.head(26, weight: .bold)).textCase(.uppercase).tracking(0.6)
-                Spacer()
-                IconButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-            .padding(.horizontal, 16).padding(.top, 14)
-
+        CoachSheet(title: "Notifications", detents: [.medium, .large]) {
             if items.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "bell.slash").font(.system(size: 28)).foregroundStyle(Theme.dim)
-                    Text("Nothing yet — reviews, records and milestones show up here.")
-                        .font(Theme.body(14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                ContentUnavailableView {
+                    Label("Nothing yet", systemImage: "bell.slash")
+                } description: {
+                    Text("Reviews, records and milestones show up here.")
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).padding(32)
+                .foregroundStyle(Theme.muted)
             } else {
                 ScrollView {
-                    VStack(spacing: 8) {
+                    LazyVStack(spacing: 8) {
                         ForEach(items) { n in row(n, unread: n.at > seenBefore) }
                     }
                     .padding(16)
                 }
             }
         }
-        .coachScreen()
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
         .onAppear {
             seenBefore = appState.notifSeenAt
             appState.markNotificationsSeen()

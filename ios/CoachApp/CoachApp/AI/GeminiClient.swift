@@ -22,7 +22,7 @@ enum Gemini {
 
         var errorDescription: String? {
             switch self {
-            case .noApiKey: return "No Gemini API key set. Go to Settings to add one."
+            case .noApiKey: return "The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach."
             case .server(let m): return m
             case .noConsent: return "The AI coach is off — turn it on in Settings → AI Coach. Your data only goes to Google Gemini with your OK."
             case .rateLimited: return "Rate limit hit twice. Wait a minute and try again."
@@ -858,7 +858,7 @@ enum Gemini {
     /// JPEG photo of it) or a description — into saved-workout drafts to
     /// review (buildWorkouts in gemini.js). Nothing is saved here.
     static func buildWorkouts(text: String, imageJPEG: Data?, source: String, history: [Session]) async throws -> (workouts: [SavedWorkout], message: String) {
-        guard Cloud.shared.aiReady else { throw GeminiError.message("Add your Gemini API key in Settings first — the coach builds workouts with it.") }
+        guard Cloud.shared.aiReady else { throw GeminiError.message("Building workouts uses the AI coach — get COACH Pro or add your own Gemini key in Settings → AI Coach.") }
         let settings = LocalStore.shared.backup.aiSettings
         var seen = Set<String>()
         let known = history.flatMap { $0.plan.exercises.map { $0.name.trimmingCharacters(in: .whitespaces) } }

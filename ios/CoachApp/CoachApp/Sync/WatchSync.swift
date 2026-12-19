@@ -30,6 +30,14 @@ protocol WatchTarget: AnyObject {
 final class WatchSync: NSObject {
     static let shared = WatchSync()
 
+    /// The Watch app ships in 1.1: until project.yml embeds it again and
+    /// sets WATCH_APP, the iPhone keeps quiet about it.
+    #if WATCH_APP
+    static let shipping = true
+    #else
+    static let shipping = false
+    #endif
+
     private weak var app: AppState?
     /// Test hook: where snapshots go instead of WatchConnectivity.
     var sender: ((String) -> Void)?

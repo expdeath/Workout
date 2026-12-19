@@ -11,17 +11,19 @@ struct RecordsView: View {
 
     var body: some View {
         let history = appState.history
-        let records = Stats.prRecords(history).filter { $0.weight != nil }
-            .sorted { ($0.weight?.date ?? "") > ($1.weight?.date ?? "") }
-        let series = Stats.exerciseSeries(history)
-        let totalVolume = history.reduce(0) { $0 + Stats.sessionVolume($1) }
-        let streak = Stats.weekStats(history, target: Dashboard.weeklyTarget(LocalStore.shared.backup.aiSettings)).streak
-        let milestones = Dashboard.milestones(history)
+        // memoised until the history changes (AppState.memo)
+        let records = appState.memo("records-prs") {
+            Stats.prRecords(history).filter { $0.weight != nil }.sorted { ($0.weight?.date ?? "") > ($1.weight?.date ?? "") }
+        }
+        let series = appState.memo("records-series") { Stats.exerciseSeries(history) }
+        let totalVolume = appState.memo("records-volume") { history.reduce(0) { $0 + Stats.sessionVolume($1) } }
+        let target = Dashboard.weeklyTarget(LocalStore.shared.backup.aiSettings)
+        let streak = appState.memo("records-streak|\(target)|\(Helpers.todayStr())") { Stats.weekStats(history, target: target).streak }
+        let milestones = appState.memo("records-milestones") { Dashboard.milestones(history) }
         let earned = milestones.filter(\.earned).count
 
         return ScrollViewReader { proxy in ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                TabHeader(title: "Records")
 
                 honorRoll(earned: earned, records: records.count)
 
@@ -81,6 +83,7 @@ struct RecordsView: View {
         .onChange(of: appState.recordPick) { _, _ in showPick(proxy) }
         }
         .coachScreen()
+        .tabRoot("Records")
         .sheet(item: $share) { RecordsShareSheet(items: $0.items) }
     }
 

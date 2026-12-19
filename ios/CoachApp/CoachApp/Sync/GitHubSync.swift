@@ -12,7 +12,15 @@ import Foundation
 /// The repo + a fine-grained token (Contents read/write on that repo
 /// only) live in accounts/{id}.github, shared by every device of the
 /// account — and by the web app.
+/// Debug builds only (GITHUB_BACKUP): in an App Store build the config
+/// reads as empty, so every sync is a no-op "unconfigured".
 enum GitHubSync {
+    #if GITHUB_BACKUP
+    static let enabled = true
+    #else
+    static let enabled = false
+    #endif
+
     struct Config {
         var token: String
         var repo: String
@@ -29,6 +37,7 @@ enum GitHubSync {
     // ── Config (accounts/{id}.github) ────────────────────────────
 
     static func config() -> Config {
+        guard enabled else { return Config(token: "", repo: "") }
         let g = Cloud.shared.github
         func str(_ k: String) -> String { if case .string(let s)? = g[k] { return s }; return "" }
         return Config(token: str("token"), repo: str("repo"))

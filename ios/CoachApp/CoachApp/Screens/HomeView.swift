@@ -31,13 +31,14 @@ struct HomeView: View {
 
     var body: some View {
         let target = Dashboard.weeklyTarget(settings)
-        let week = Stats.weekStats(appState.history, target: target)
-        let kcal = Calories.stats(appState.history, bodyKg: Calories.latestBodyWeightKg(health)).thisWeek
-        let readiness = Dashboard.readiness(appState.history, health)
+        // health rows change in place (today's row fills in), so they're part of the key
+        let healthKey = "\(Helpers.todayStr())|\(health.count)|\(health.last.map { "\($0)" } ?? "")"
+        let week = appState.memo("home-week|\(target)|\(Helpers.todayStr())") { Stats.weekStats(appState.history, target: target) }
+        let kcal = appState.memo("home-kcal|\(healthKey)") { Calories.stats(appState.history, bodyKg: Calories.latestBodyWeightKg(health)).thisWeek }
+        let readiness = appState.memo("home-readiness|\(healthKey)") { Dashboard.readiness(appState.history, health) }
 
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                TabHeader(title: "Today")
                 hero(readiness)
                 HStack(spacing: 10) {
                     StatBlock(value: "\(week.thisWeek)", label: "This week")
@@ -58,6 +59,7 @@ struct HomeView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .coachScreen()
+        .tabRoot("Today")
         .sheet(item: $quickCardioKind) { kind in
             QuickCardioSheet(kind: kind) { kind, time, dist, rpe, date in
                 Task { await appState.logQuickCardio(kind: kind, time: time, dist: dist, rpe: rpe, date: date) }
@@ -105,6 +107,9 @@ struct HomeView: View {
         Button {
             if inProgress {
                 appState.screen = .workout
+            } else if !Cloud.shared.aiReady && !Workouts.list().contains(where: { !$0.isAddOn }) {
+                // nothing to run without the coach yet: offer it
+                appState.sheet = .pro
             } else {
                 Task {
                     appState.ci = await appState.prepareCheckin()

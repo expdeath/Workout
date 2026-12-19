@@ -59,7 +59,6 @@ struct WorkoutView: View {
         let p = t.plan
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header(t)
                 if confirmCancel == "top" { cancelConfirm(t).padding(.top, 10) }
 
                 Text(p.sessionType.uppercased())
@@ -115,7 +114,10 @@ struct WorkoutView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .coachScreen()
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbar(t) }
         .overlay(alignment: .bottom) { restBar }
+        .animation(.snappy(duration: 0.3), value: appState.rest != nil)
         .sheet(item: $sheet) { s in actionSheet(s, t) }
         .fullScreenCover(item: Binding(get: { viewer.map { ViewerItem(item: $0) } }, set: { viewer = $0?.item })) { v in
             mediaViewer(v.item)
@@ -133,18 +135,22 @@ struct WorkoutView: View {
         }
     }
 
-    private func header(_ t: Session) -> some View {
+    /// Glass bar: back to Today (the session keeps going), sets done, the
+    /// coach and cancel.
+    @ToolbarContentBuilder
+    private func toolbar(_ t: Session) -> some ToolbarContent {
         let total = t.log.reduce(0) { $0 + $1.count }
         let done = t.log.reduce(0) { $0 + $1.filter(\.done).count }
-        return HStack(spacing: 0) {
-            BackButton(label: "Home") { appState.screen = .home }
-            Spacer()
-            Text("\(done)/\(total) sets").capsLabel(done == total && total > 0 ? Theme.green : Theme.muted, size: 15)
-            Spacer()
-            IconButton(icon: "bubble.left", label: "Ask the coach") { appState.chatOpen = true }
-            IconButton(icon: "xmark", label: "Cancel this session") {
-                confirmCancel = confirmCancel == "top" ? nil : "top"
-            }
+        ToolbarItem(placement: .principal) {
+            Text("\(done)/\(total) sets").capsLabel(done == total && total > 0 ? Theme.green : Theme.text, size: 16)
+                .contentTransition(.numericText())
+                .animation(.snappy, value: done)
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button { appState.openCoach() } label: { Image(systemName: "bubble.left") }
+                .accessibilityLabel("Ask the coach")
+            Button { withAnimation(.snappy) { confirmCancel = confirmCancel == "top" ? nil : "top" } } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("Cancel this session")
         }
     }
 
@@ -517,7 +523,7 @@ struct WorkoutView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .coachScreen()
+        .coachSheet()
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
     }
@@ -671,33 +677,42 @@ struct WorkoutView: View {
         }
     }
 
+    /// The rest timer floats over the session as a glass capsule; the
+    /// amber fill drains as the rest runs out and turns green at GO.
     @ViewBuilder
     private var restBar: some View {
         if let timer = appState.rest {
             TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
                 let remaining = Int(ceil(timer.endsAt.timeIntervalSince(ctx.date)))
                 let frac = max(0, min(1, Double(remaining) / timer.total))
-                ZStack(alignment: .leading) {
-                    GeometryReader { geo in
-                        (remaining <= 0 ? Theme.green : Theme.amber).opacity(0.25)
-                            .frame(width: geo.size.width * frac)
-                    }
-                    HStack {
-                        Text(remaining <= 0 ? "GO" : String(format: "%d:%02d", max(remaining, 0) / 60, max(remaining, 0) % 60))
-                            .font(Theme.data(22))
-                            .foregroundStyle(remaining <= 0 ? Theme.green : Theme.text)
-                        Text(remaining <= 0 ? "Next set · \(timer.exName)" : timer.exName)
-                            .font(Theme.body(14)).foregroundStyle(Theme.muted).lineLimit(1)
-                        Spacer()
-                        Button("Skip") { appState.stopRest() }
-                            .font(Theme.head(15, weight: .semibold)).textCase(.uppercase).foregroundStyle(Theme.muted)
-                    }
-                    .padding(.horizontal, 18)
+                let over = remaining <= 0
+                HStack(spacing: 12) {
+                    Text(over ? "GO" : String(format: "%d:%02d", max(remaining, 0) / 60, max(remaining, 0) % 60))
+                        .font(Theme.data(24))
+                        .foregroundStyle(over ? Theme.green : Theme.text)
+                        .contentTransition(.numericText(countsDown: true))
+                    Text(over ? "Next set · \(timer.exName)" : timer.exName)
+                        .font(Theme.body(14)).foregroundStyle(Theme.textBody).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button("Skip") { appState.stopRest() }
+                        .font(Theme.head(15, weight: .semibold)).textCase(.uppercase)
+                        .foregroundStyle(Theme.text)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .glassEffect(.regular.interactive(), in: .capsule)
                 }
-                .frame(height: 64)
-                .background(Theme.bgCard)
-                .overlay(Rectangle().frame(height: 1).foregroundStyle(Theme.border), alignment: .top)
+                .padding(.leading, 22).padding(.trailing, 8)
+                .frame(height: 60)
+                .background(alignment: .leading) {
+                    GeometryReader { geo in
+                        Capsule().fill((over ? Theme.green : Theme.amber).opacity(0.3))
+                            .frame(width: max(60, geo.size.width * (over ? 1 : frac)))
+                    }
+                }
+                .glassEffect(.regular, in: .capsule)
+                .animation(.linear(duration: 0.25), value: frac)
             }
+            .padding(.horizontal, 12).padding(.bottom, 6)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
             .accessibilityIdentifier("rest-bar")
         }
     }

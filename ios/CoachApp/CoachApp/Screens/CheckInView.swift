@@ -21,8 +21,6 @@ struct CheckInView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ScreenHeader(title: "Check-in", onBack: { appState.screen = .home })
-
                 savedWorkoutPicker
 
                 QLabel(text: "Energy", value: "\(appState.ci.energy)/10")
@@ -66,6 +64,7 @@ struct CheckInView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .coachScreen()
+        .pushedTitle("Check-in")
         .onAppear {
             autoFilled = !(appState.ci.health ?? "").isEmpty
             showMore = autoFilled

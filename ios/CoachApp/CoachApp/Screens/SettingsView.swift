@@ -17,8 +17,6 @@ struct SettingsView: View {
     @State private var deleteMsg = ""
     @State private var target = Dashboard.weeklyTarget(LocalStore.shared.backup.aiSettings)
     // coach setup
-    @State private var key = Cloud.shared.geminiKey
-    @State private var showKey = false
     @State private var ai = LocalStore.shared.backup.aiSettings
     @State private var saved = false
     // gym
@@ -43,6 +41,8 @@ struct SettingsView: View {
     @State private var sendingFb = false
     @State private var confirmOut = false
     @State private var signOutMsg = ""
+    // privacy
+    @State private var crashReports = Diagnostics.crashReports
     // apple health
     @State private var healthBusy = false
     @State private var healthMsg = ""
@@ -52,7 +52,6 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                TabHeader(title: "Settings")
                 if account != nil { profileCard }
 
                 group("Preferences", note: "Coach logic") {
@@ -73,10 +72,13 @@ struct SettingsView: View {
                 }
 
                 group("Data & account", note: "Cloud vault") {
-                    SettingsRow(icon: "icloud", tint: Theme.green, title: "Cloud backup", subtitle: backupStatus) { detail = "sync" }
+                    if GitHubSync.enabled {
+                        SettingsRow(icon: "icloud", tint: Theme.green, title: "Cloud backup", subtitle: backupStatus) { detail = "sync" }
+                    }
                     SettingsRow(icon: "square.and.arrow.up", title: "Export workout log", subtitle: "CSV · JSON backup · import") { detail = "data" }
+                    SettingsRow(icon: "hand.raised", title: "Privacy", subtitle: crashReports ? "Crash reports on" : "Crash reports off") { detail = "privacy" }
                     if account != nil {
-                        SettingsRow(icon: "bubble.left.and.text.bubble.right", title: "Send feedback", subtitle: "Straight to Abhi") { detail = "account" }
+                        SettingsRow(icon: "bubble.left.and.text.bubble.right", title: "Send feedback", subtitle: "Straight to the developer") { detail = "account" }
                     }
                     SettingsRow(icon: "info.circle", tint: Theme.muted, title: "About COACH", subtitle: nil) { detail = "about" }
                 }
@@ -108,7 +110,7 @@ struct SettingsView: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .coachScreen()
-        .onAppear { if !Cloud.shared.aiReady { detail = "coach" } }
+        .tabRoot("Settings")
         .task { eventCount = await Cloud.shared.countEvents() }
         .sheet(item: $detail) { id in detailSheet(id) }
     }
@@ -154,16 +156,12 @@ struct SettingsView: View {
     }
 
     private static let titles = ["coach": "AI Coach", "target": "Weekly target", "watch": "Apple Health", "gym": "Plates & Bar",
-                                 "sync": "Cloud backup", "data": "Your data", "account": "Feedback", "about": "About", "alerts": "Alerts & reports", "delete": "Delete account", "pro": "COACH Pro"]
+                                 "sync": "Cloud backup", "data": "Your data", "account": "Feedback", "about": "About", "alerts": "Alerts & reports", "delete": "Delete account", "pro": "COACH Pro", "privacy": "Privacy"]
 
     private func detailSheet(_ id: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(Self.titles[id] ?? "").font(Theme.head(26, weight: .bold)).textCase(.uppercase).tracking(0.6)
-                Spacer()
-                IconButton(icon: "xmark", label: "Close") { detail = nil }
-            }
-            .padding(.horizontal, 20).padding(.top, 14)
+        // short forms open half-height; the rest full
+        let half: Set<String> = ["target", "gym", "privacy", "about", "account"]
+        return CoachSheet(title: Self.titles[id] ?? "", detents: half.contains(id) ? [.medium, .large] : [.large]) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     switch id {
@@ -175,10 +173,11 @@ struct SettingsView: View {
                     case "data": dataSection
                     case "account": accountSection
                     case "alerts": alertsSection
+                    case "privacy": privacySection
                     case "delete": deleteSection
                     case "pro": ProSectionView()
                     default:
-                        Text("COACH plans each session with Google Gemini from your check-in, history and recovery data. Your log lives in Firestore, backed up to your GitHub repo.")
+                        Text("COACH plans each session with Google Gemini from your check-in, history and recovery data. Your log lives in Firestore, \(GitHubSync.enabled ? "backed up to your GitHub repo" : "synced across your devices").")
                             .font(Theme.body(14)).foregroundStyle(Theme.muted)
                         HStack(spacing: 16) {
                             Link("Privacy policy", destination: Subscriptions.privacyURL)
@@ -187,13 +186,10 @@ struct SettingsView: View {
                         .font(Theme.body(14)).tint(Theme.amberText)
                     }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 24)
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .coachScreen()
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
         .sheet(item: Binding(get: { shareURL.map(ShareItem.init) }, set: { shareURL = $0?.url })) { ShareSheet(url: $0.url) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             guard case .success(let url) = result else { return }
@@ -208,7 +204,7 @@ struct SettingsView: View {
         if !AIConsent.allowed { return "Off — nothing is sent to Google Gemini" }
         if Cloud.shared.proActive { return "Ready · COACH Pro" }
         return Cloud.shared.geminiKey.isEmpty
-            ? (Cloud.shared.canSetGeminiKey ? "No API key yet — add one to start" : "No API key yet — ask Abhi")
+            ? (Cloud.shared.canSetGeminiKey ? "Not set up — COACH Pro or your own key" : "No key yet — ask whoever invited you")
             : (LocalStore.shared.backup.aiSettings.profile.isEmpty ? "Ready · add your profile" : "Ready · profile set")
     }
 
@@ -249,7 +245,7 @@ struct SettingsView: View {
 
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            QLabel(text: "Send feedback to Abhi")
+            QLabel(text: "Send feedback to the developer")
             TextField("", text: Binding(get: { feedback }, set: { feedback = String($0.prefix(2000)) }),
                       prompt: Text("Bugs, ideas, anything…").foregroundStyle(Theme.dim), axis: .vertical)
                 .lineLimit(3...8).coachInput()
@@ -294,18 +290,19 @@ struct SettingsView: View {
                 Text("You're on COACH Pro — no key needed; the coach runs on COACH's server.")
                     .font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
             }
+            if !Cloud.shared.proActive && !Cloud.shared.aiReady {
+                Button("Get COACH Pro — no key needed") { detail = "pro" }
+                    .buttonStyle(BigButtonStyle()).padding(.top, 4)
+            }
             if Cloud.shared.canSetGeminiKey && !Cloud.shared.proActive {
-                QLabel(text: account?.selfServe == true ? "Your Gemini API key" : "Gemini API key (shared)")
-                HStack {
-                    Group {
-                        if showKey { TextField("", text: $key, prompt: Text("AIzaSy…").foregroundStyle(Theme.dim)) }
-                        else { SecureField("", text: $key, prompt: Text("AIzaSy…").foregroundStyle(Theme.dim)) }
-                    }
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().coachInput()
-                    Button(showKey ? "Hide" : "Show") { showKey.toggle() }.font(Theme.meta(13)).foregroundStyle(Theme.muted)
+                // bring your own key: free, but not what most people want first
+                DisclosureGroup {
+                    OwnKeyForm().padding(.top, 6)
+                } label: {
+                    Text("Advanced — your own Gemini key").font(Theme.body(14.5, weight: .medium))
                 }
-                Text("\(account?.selfServe == true ? "Only your account uses it." : "Shared by everyone you invited.") Free at aistudio.google.com/apikey.")
-                    .font(Theme.body(13)).foregroundStyle(Theme.muted)
+                .tint(Theme.amberText)
+                .padding(.top, 6)
             }
             QLabel(text: "About you")
             area($ai.profile, "e.g. Desk job, lower back gets tight", max: 1500)
@@ -316,12 +313,6 @@ struct SettingsView: View {
             QLabel(text: "Base routine")
             area($ai.routine, "Empty = built-in Push/Pull/Legs", max: 4000, minLines: 3)
             Button(saved ? "✓ Saved" : "Save coach setup") {
-                let newKey = key.trimmingCharacters(in: .whitespaces)
-                if Cloud.shared.canSetGeminiKey, !Cloud.shared.proActive, newKey != Cloud.shared.geminiKey {
-                    if account?.selfServe == true { Cloud.shared.setOwnGeminiKey(newKey) }
-                    else { Cloud.shared.setSharedGeminiKey(newKey) }
-                    LocalStore.shared.logEvent(type: "api_key_saved")
-                }
                 LocalStore.shared.updateAISettings { s in
                     s.profile = ai.profile.trimmingCharacters(in: .whitespacesAndNewlines)
                     s.goals = ai.goals.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -421,7 +412,7 @@ struct SettingsView: View {
             } else {
                 Text(HealthKitSync.requested
                      ? "Reads HRV, resting HR, sleep and more each time the app opens. Change access in iPhone Settings → Health."
-                     : "COACH reads your Watch's day, and saves only workouts you record with the COACH Watch app.")
+                     : WatchSync.shipping ? "COACH reads your Watch's day, and saves only workouts you record with the COACH Watch app." : "COACH reads your Watch's day from Apple Health.")
                     .font(Theme.body(13)).foregroundStyle(Theme.muted)
                 Button(healthBusy ? "Reading Apple Health…" : (HealthKitSync.requested ? "Read Apple Health now" : "Connect Apple Health")) {
                     Task { await connectHealth() }
@@ -431,11 +422,13 @@ struct SettingsView: View {
                 if !healthMsg.isEmpty { Text(healthMsg).font(Theme.body(13.5)).foregroundStyle(Theme.amber) }
             }
             // COACH on the Watch: log sets, rest and finish from the wrist
-            Text("COACH on your Watch").font(Theme.head(16, weight: .semibold)).padding(.top, 6)
-            Text(WatchSync.shared.watchAppInstalled
-                 ? "Installed. During a workout it shows the next set, logs it with a tap, runs the rest timer on your wrist and records heart rate. It opens by itself when you start a workout."
-                 : "Install COACH on your Apple Watch (Watch app → Available Apps) to log sets and run the rest timer from your wrist, without taking out your iPhone.")
-                .font(Theme.body(13)).foregroundStyle(WatchSync.shared.watchAppInstalled ? Theme.green : Theme.muted)
+            if WatchSync.shipping {
+                Text("COACH on your Watch").font(Theme.head(16, weight: .semibold)).padding(.top, 6)
+                Text(WatchSync.shared.watchAppInstalled
+                     ? "Installed. During a workout it shows the next set, logs it with a tap, runs the rest timer on your wrist and records heart rate. It opens by itself when you start a workout."
+                     : "Install COACH on your Apple Watch (Watch app → Available Apps) to log sets and run the rest timer from your wrist, without taking out your iPhone.")
+                    .font(Theme.body(13)).foregroundStyle(WatchSync.shared.watchAppInstalled ? Theme.green : Theme.muted)
+            }
         }
     }
 
@@ -506,12 +499,12 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(["every logged session, set and personal record",
                          "Apple Health / Watch data, check-ins, coach chats and reports",
-                         "saved workouts, settings, your Gemini key and GitHub token",
+                         GitHubSync.enabled ? "saved workouts, settings, your Gemini key and GitHub token" : "saved workouts, settings and your Gemini key",
                          "your sign-in — signing in again starts a brand-new, empty account"], id: \.self) {
                     Text("• \($0)").font(Theme.meta(13)).foregroundStyle(Theme.muted)
                 }
             }
-            Text("Your GitHub backup repository is yours and isn't touched — delete it on github.com if you want it gone too. You'll sign in once more to confirm it's you.")
+            Text((GitHubSync.enabled ? "Your GitHub backup repository is yours and isn't touched — delete it on github.com if you want it gone too. " : "") + "You'll sign in once more to confirm it's you.")
                 .font(Theme.meta(12.5)).foregroundStyle(Theme.dim)
             QLabel(text: "Type DELETE to confirm")
             TextField("", text: $deleteTyped).textInputAutocapitalization(.characters).autocorrectionDisabled().coachInput()
@@ -527,6 +520,27 @@ struct SettingsView: View {
             .buttonStyle(BigButtonStyle(danger: true))
             .disabled(deleting || deleteTyped.trimmingCharacters(in: .whitespaces) != "DELETE")
             .opacity(deleting || deleteTyped.trimmingCharacters(in: .whitespaces) != "DELETE" ? 0.5 : 1)
+        }
+    }
+
+    // MARK: - Privacy (crash reports; Diagnostics.swift)
+
+    private var privacySection: some View {
+        section {
+            Toggle(isOn: Binding(get: { crashReports }, set: { on in
+                Diagnostics.crashReports = on
+                crashReports = on
+                LocalStore.shared.logEvent(type: "pref_changed", data: ["key": .string("crashReports"), "on": .bool(on)])
+            })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Crash reports").font(Theme.body(15, weight: .medium))
+                    Text("If COACH crashes, send an anonymous report (device model, iOS version, where it failed — no name, email or workouts) so it can be fixed.")
+                        .font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
+                }
+            }
+            .tint(Theme.amber)
+            .padding(.vertical, 4)
+            Link("Privacy policy", destination: Subscriptions.privacyURL).font(Theme.body(14)).tint(Theme.amberText)
         }
     }
 

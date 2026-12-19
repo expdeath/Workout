@@ -12,13 +12,8 @@ struct ProfileView: View {
     private var account: Cloud.AccountInfo? { Account.current() }
 
     var body: some View {
+        CoachSheet(title: "Profile") {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Profile").font(Theme.head(26, weight: .bold)).textCase(.uppercase).tracking(0.6)
-                Spacer()
-                IconButton(icon: "xmark", label: "Close") { dismiss() }
-            }
-
             HStack(spacing: 14) {
                 Avatar(name: name.isEmpty ? appState.displayName : name, size: 56)
                 VStack(alignment: .leading, spacing: 4) {
@@ -50,10 +45,8 @@ struct ProfileView: View {
             }
             .buttonStyle(BigButtonStyle())
         }
-        .padding(20)
-        .coachScreen()
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .padding(.horizontal, 20).padding(.bottom, 20)
+        }
         .onAppear {
             name = appState.displayNameOverride ?? account?.name ?? ""
             target = Dashboard.weeklyTarget(LocalStore.shared.backup.aiSettings)

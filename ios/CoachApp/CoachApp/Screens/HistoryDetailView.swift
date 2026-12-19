@@ -27,8 +27,6 @@ struct HistoryDetailView: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    ScreenHeader(title: s.plan.sessionType, onBack: { appState.screen = .history })
-
                     Text(([Helpers.fmtDate(s.date)] + [s.durationMin.map { "\($0) min" }, kcal > 0 ? "~\(kcal.formatted()) kcal" : nil, s.fin.map { "RPE \($0.rpe)" }].compactMap { $0 })
                         .joined(separator: " · "))
                         .font(Theme.meta(14)).foregroundStyle(Theme.muted)
@@ -79,6 +77,7 @@ struct HistoryDetailView: View {
             .onChange(of: messages.count) { _, _ in withAnimation { proxy.scrollTo("input", anchor: .bottom) } }
         }
         .coachScreen()
+        .pushedTitle(s.plan.sessionType)
     }
 
     private func send(_ s: Session) {

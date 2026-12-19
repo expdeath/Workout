@@ -64,6 +64,21 @@ enum Theme {
         head(size, weight: .bold).monospacedDigit()
     }
 
+    // MARK: Navigation bars
+    // Titles in the native (glass) navigation bars use Barlow, like the
+    // rest of the app, and still follow the Dynamic Type setting.
+
+    static func applyNavigationBarFonts() {
+        let text = UIColor(Theme.text)
+        func barlow(_ size: CGFloat, _ style: UIFont.TextStyle) -> UIFont {
+            let f = UIFont(name: "BarlowCondensed-Bold", size: size) ?? .systemFont(ofSize: size, weight: .bold)
+            return UIFontMetrics(forTextStyle: style).scaledFont(for: f)
+        }
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = [.font: barlow(36, .largeTitle), .foregroundColor: text, .kern: 0.8]
+        bar.titleTextAttributes = [.font: barlow(20, .headline), .foregroundColor: text, .kern: 0.6]
+    }
+
     // MARK: Reusable metrics
 
     static let radius: CGFloat = 12
@@ -80,7 +95,7 @@ extension Color {
     }
 }
 
-/// `.big-btn` — the amber, full-width, uppercase CTA with a soft glow.
+/// `.big-btn` — the amber, full-width, uppercase CTA, as tinted Liquid Glass.
 struct BigButtonStyle: ButtonStyle {
     var danger: Bool = false
     var icon: String? = nil
@@ -95,15 +110,12 @@ struct BigButtonStyle: ButtonStyle {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
         .foregroundStyle(danger ? .white : Theme.onAmber)
-        .background(danger ? Theme.red : Theme.amber)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-        .shadow(color: (danger ? Theme.red : Theme.amber).opacity(0.28), radius: 14, y: 2)
-        .opacity(configuration.isPressed ? 0.85 : 1)
-        .scaleEffect(configuration.isPressed ? 0.98 : 1)
+        .glassEffect(.regular.tint(danger ? Theme.red : Theme.amber).interactive(), in: .capsule)
     }
 }
 
-/// A quieter, outlined secondary button (Quick log, Sign out…).
+/// A quieter secondary button (Quick log, Sign out…) — clear glass with
+/// colored text.
 struct OutlineButtonStyle: ButtonStyle {
     var color: Color = Theme.amber
     func makeBody(configuration: Configuration) -> some View {
@@ -112,9 +124,22 @@ struct OutlineButtonStyle: ButtonStyle {
             .textCase(.uppercase)
             .tracking(1.2)
             .foregroundStyle(color)
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSm).stroke(color.opacity(0.55)))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
+/// The page behind every screen: the app's near-black with two soft
+/// glows, so the glass bars have some color to bend as content scrolls
+/// under them. Static — drawn once, never animated.
+struct CoachBackdrop: View {
+    var body: some View {
+        ZStack {
+            Theme.bg
+            RadialGradient(colors: [Theme.amber.opacity(0.14), .clear], center: .topLeading, startRadius: 0, endRadius: 460)
+            RadialGradient(colors: [Theme.green.opacity(0.07), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 520)
+        }
+        .ignoresSafeArea()
     }
 }
 
@@ -124,8 +149,14 @@ extension View {
     func coachScreen() -> some View {
         self
             .foregroundStyle(Theme.text)
-            .background(Theme.bg.ignoresSafeArea())
+            .background { CoachBackdrop() }
             .tint(Theme.amber)
+    }
+
+    /// A sheet's content: the app's text color and tint over the system's
+    /// own Liquid Glass sheet background.
+    func coachSheet() -> some View {
+        self.foregroundStyle(Theme.text).tint(Theme.amber)
     }
 
     /// Small tracked uppercase label (`.label-caps`).

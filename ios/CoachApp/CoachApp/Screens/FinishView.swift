@@ -21,8 +21,6 @@ struct FinishView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ScreenHeader(title: "How did it go?", onBack: { appState.screen = .workout })
-
                 if !prs.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("🏆 New record\(prs.count > 1 ? "s" : "")")
@@ -64,6 +62,7 @@ struct FinishView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .coachScreen()
+        .pushedTitle("How did it go?")
         .overlay { if confetti { ConfettiBurst().allowsHitTesting(false) } }
         .onAppear {
             guard !prs.isEmpty else { return }

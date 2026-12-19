@@ -25,8 +25,6 @@ struct AddPastView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ScreenHeader(title: "Past workout", onBack: { appState.screen = .history })
-
                 QLabel(text: "Day", value: Helpers.fmtDate(date))
                 SegGroup(options: [("1", "Yesterday"), ("2", "2 days ago"), ("3", "3 days ago")],
                          value: Binding(get: { ["1", "2", "3"].first { Helpers.daysAgoStr(Int($0)!) == date } ?? "" },
@@ -76,6 +74,7 @@ struct AddPastView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .coachScreen()
+        .pushedTitle("Past workout")
     }
 
     // MARK: - Pieces

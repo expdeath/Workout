@@ -28,7 +28,6 @@ struct ProgressScreen: View {
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                TabHeader(title: "Progress")
                 SegmentedTabs(options: [("8w", "8 Weeks"), ("3m", "3 Months"), ("1y", "Year")], value: $range)
 
                 if all.count < 2 && recModes.isEmpty {
@@ -53,6 +52,7 @@ struct ProgressScreen: View {
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .coachScreen()
+        .tabRoot("Progress")
     }
 
     // MARK: - Summary + consistency

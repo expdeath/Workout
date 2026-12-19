@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- COACH privacy manifest. No tracking; everything collected is linked to
-     the signed-in account and used only to run the app (Firestore, the
-     user's own GitHub backup, and Google Gemini for the AI coach — the
-     latter only after the in-app consent screen). Firebase and Google
-     Sign-In ship their own manifests. Keep docs/app-store.md in step. -->
+     the signed-in account and used only to run the app (Firestore, and
+     Google Gemini for the AI coach — the latter only after the in-app
+     consent screen), except crash reports, which carry no account id.
+     Firebase (incl. Crashlytics, App Check) and Google Sign-In ship
+     their own manifests. Keep docs/app-store.md in step. -->
 <plist version="1.0">
 <dict>
 	<key>NSPrivacyTracking</key>
@@ -122,6 +123,19 @@
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<!-- Crashlytics crash reports — anonymous; Settings → Privacy turns them off -->
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeCrashData</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<false/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>

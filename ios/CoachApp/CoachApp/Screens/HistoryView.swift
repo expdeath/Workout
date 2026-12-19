@@ -25,8 +25,8 @@ struct HistoryView: View {
         }
         let open = expanded ?? Self.defaultOpen(rev)
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                TabHeader(title: "Log")
+            // lazy: a year of sessions only builds the cards on screen
+            LazyVStack(alignment: .leading, spacing: 12) {
                 monthRow
                 weekStrip
                 HStack(spacing: 8) {
@@ -58,6 +58,7 @@ struct HistoryView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .coachScreen()
+        .tabRoot("Log")
         .sheet(item: $sheet) { s in menu(s) }
     }
 
@@ -372,7 +373,7 @@ struct HistoryView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .coachScreen()
+        .coachSheet()
         .presentationDetents([.height(260)])
         .presentationDragIndicator(.visible)
     }

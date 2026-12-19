@@ -2,7 +2,7 @@ name: CoachApp
 options:
   bundleIdPrefix: com.expdeath
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "26.0"
     watchOS: "10.0"
 configs:
   Debug: debug
@@ -17,12 +17,13 @@ packages:
   # COACH Pro: App Store subscriptions (docs/subscriptions.md)
   RevenueCat:
     url: https://github.com/RevenueCat/purchases-ios-spm
-    from: 5.0.0
+    exactVersion: 5.94.0
 targets:
   CoachApp:
     type: application
     platform: iOS
-    deploymentTarget: "17.0"
+    # Liquid Glass (glassEffect, the floating tab bar) needs iOS 26
+    deploymentTarget: "26.0"
     sources:
       - path: CoachApp
       # the phone ↔ watch protocol (docs/watch.md), also in CoachWatch
@@ -32,6 +33,10 @@ targets:
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
+        # App Check's App Attest — needs the paid Apple Developer Program,
+        # like Sign in with Apple below. Until it's on, App Check can't
+        # vouch for the app, so don't enforce App Check before then.
+        # com.apple.developer.devicecheck.appattest-environment: production
         # Sign in with Apple — needs the paid Apple Developer Program (a free
         # Personal Team can't sign this). Uncomment with the
         # SWIFT_ACTIVE_COMPILATION_CONDITIONS line below; docs/app-store.md.
@@ -40,10 +45,8 @@ targets:
       path: CoachApp/Info.plist
       properties:
         NSHealthShareUsageDescription: COACH reads your Watch data (HRV, resting heart rate, sleep, steps, VO₂max, workouts' energy) to judge recovery and plan each session.
-        NSHealthUpdateUsageDescription: COACH doesn't write to Apple Health.
         # standard HTTPS only — no export-compliance paperwork at upload
         ITSAppUsesNonExemptEncryption: false
-        UIBackgroundModes: [fetch]
         CFBundleDisplayName: COACH
         UILaunchScreen: {}
         # Google sign-in returns to the app through this URL scheme
@@ -74,19 +77,47 @@ targets:
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         TARGETED_DEVICE_FAMILY: "1"
         # SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APPLE_SIGN_IN"
+        # Crashlytics symbolicates release crashes from the dSYM
+        DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
         ASSETSCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETSCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
         # Abhishek Aggarwal (Personal Team) — free Apple ID signing. Kept
         # here so `xcodegen generate` doesn't wipe the team picked in Xcode.
         DEVELOPMENT_TEAM: WFR2GPT97L
+      configs:
+        # GitHub backup + the Shortcut's health inbox: debug builds only;
+        # App Store builds keep everything in Firestore
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG GITHUB_BACKUP"
+    postBuildScripts:
+      # uploads the dSYM so crash reports show file + line (release builds)
+      - name: Crashlytics dSYM upload
+        script: |
+          if [ "$CONFIGURATION" = "Release" ]; then
+            "${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run"
+          fi
+        inputFiles:
+          - ${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}
+          - ${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${PRODUCT_NAME}
+          - ${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Info.plist
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoogleService-Info.plist
+          - $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
+        basedOnDependencyAnalysis: false
     dependencies:
-      # the Apple Watch app, embedded in the iPhone app
-      - target: CoachWatch
+      # The Apple Watch app ships in 1.1 (never run on a real Watch yet).
+      # To ship it: uncomment, and add WATCH_APP to
+      # SWIFT_ACTIVE_COMPILATION_CONDITIONS so the iPhone shows its UI.
+      # - target: CoachWatch
       - package: Firebase
         product: FirebaseAuth
       - package: Firebase
         product: FirebaseFirestore
+      # crash reports (Settings → Privacy) + App Check (App Attest)
+      - package: Firebase
+        product: FirebaseCrashlytics
+      - package: Firebase
+        product: FirebaseAppCheck
       - package: GoogleSignIn
         product: GoogleSignIn
       - package: RevenueCat
@@ -137,7 +168,7 @@ targets:
   CoachAppTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "26.0"
     sources:
       - path: CoachAppTests
     settings:
@@ -150,7 +181,7 @@ targets:
   CoachAppUITests:
     type: bundle.ui-testing
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "26.0"
     sources:
       - path: CoachAppUITests
     settings:

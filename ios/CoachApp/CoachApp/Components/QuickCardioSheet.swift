@@ -27,8 +27,6 @@ struct QuickCardioSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Capsule().fill(Theme.border).frame(width: 40, height: 4).frame(maxWidth: .infinity)
-
             Text(meta.label)
                 .font(Theme.head(24, weight: .bold))
 
@@ -63,17 +61,17 @@ struct QuickCardioSheet: View {
                 Text("\(meta.icon) Save \(meta.verb)")
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 15)
+                    .foregroundStyle(Theme.bg)
+                    .glassEffect(.regular.tint(Theme.green).interactive(), in: .capsule)
             }
-            .foregroundStyle(Theme.bg)
-            .background(canSave ? Theme.green : Theme.green.opacity(0.4))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
+            .buttonStyle(.plain)
             .disabled(!canSave)
+            .opacity(canSave ? 1 : 0.5)
         }
-        .padding(16)
-        .background(Theme.bgCard)
+        .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 16)
         .presentationDetents([.height(360)])
-        .presentationDragIndicator(.hidden)
-        .coachScreen()
+        .presentationDragIndicator(.visible)
+        .coachSheet()
     }
 }
 

@@ -32,12 +32,9 @@ struct SearchView: View {
                 || has(s.fin?.feedback ?? "") || s.plan.exercises.contains { has($0.name) }
         }.prefix(6)
 
-        return NavigationStack {
+        return CoachSheet(title: "Search") {
             ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    TextField("", text: $q, prompt: Text("Exercise, workout or date…").foregroundStyle(Theme.dim))
-                        .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled().coachInput()
-                        .padding(.bottom, 8)
+                LazyVStack(alignment: .leading, spacing: 4) {
                     if term.count < 2 {
                         Text("Search exercises, workouts and your log — e.g. “squat”, “push”, “Sept”.").font(Theme.body(13.5)).foregroundStyle(Theme.muted)
                     } else if exercises.isEmpty && workouts.isEmpty && sessions.isEmpty {
@@ -69,10 +66,11 @@ struct SearchView: View {
                 }
                 .padding(16)
             }
-            .navigationTitle("Search")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
-            .coachScreen()
+            .scrollDismissesKeyboard(.interactively)
+            .searchable(text: $q, placement: .navigationBarDrawer(displayMode: .always), prompt: "Exercise, workout or date…")
+            .searchFocused($focused)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
         }
         .onAppear { focused = true }
     }
