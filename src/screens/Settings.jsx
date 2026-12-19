@@ -2,13 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import Icon from '../components/Icon';
 import { TabHeader, SectionHead, SettingsRow, RowGroup, PanelSheet, Avatar, StatusPill, IconWell, PageHero, useShell, useDesktop } from '../components/Shell';
 import { weeklyTarget } from '../utils/dashboard';
-import { getApiKey, setApiKey, canSetApiKey, getAISettings, setAISettings, getPrefs, setPref, hasAIConsent, setAIConsent } from '../utils/storage';
+import { getApiKey, canSetApiKey, aiReady, getAISettings, setAISettings, getPrefs, setPref, hasAIConsent, setAIConsent } from '../utils/storage';
 import { AI_SHARED } from './AIConsent';
 import { exportAll, importAll, countEvents, logEvent } from '../db/db';
 import { getSyncConfig, setSyncConfig, syncNow, getLastSync, getLastInbox, sendFeedback } from '../db/sync';
 import { getAccount, signOut, deleteAccount } from '../utils/account';
 import { cloudState, cloudProActive, cloudPro, onCloudChange } from '../db/cloud';
-import ProSection from './Pro';
+import ProSection, { OwnKeyForm } from './Pro';
 import { todaysHealth } from '../utils/healthIngest';
 import { parseHealthNumbers, fmtHealthLine } from '../utils/stats';
 import { todayStr, parsePlates, DEFAULT_BAR_KG, DEFAULT_PLATES } from '../utils/helpers';
@@ -50,8 +50,6 @@ function Section({ id, title, status, icon, tint, value, open, onToggle, childre
 
 export default function Settings({ onClearHistory, onDataImported, onSynced, sessionCount }) {
   const desktop = useDesktop();
-  const [key, setKey] = useState(getApiKey());
-  const [showKey, setShowKey] = useState(false);
   const [saved, setSaved] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [eventCount, setEventCount] = useState(null);
@@ -61,10 +59,9 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
   const account = getAccount();
   const { openSheet, displayName } = useShell();
 
-  // first run (no key yet) lands here — open the coach sheet for them
   const [open, setOpen] = useState(() => ({
     account: false,
-    coach: !getApiKey(),
+    coach: false,
     sync: false,
     data: false,
     gym: false,
@@ -85,7 +82,6 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
     };
   });
   const handleCoachSave = () => {
-    setApiKey(key.trim()); // no-op for invited members (the owner's shared key)
     setAISettings({
       profile: ai.profile.trim(),
       routine: ai.routine.trim(),
@@ -93,7 +89,7 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
       equipment: ai.equipment.trim(),
     });
     setSaved(true);
-    logEvent('api_key_saved');
+    logEvent('ai_settings_saved');
     logEvent('ai_settings_saved');
     setTimeout(() => setSaved(false), 2000);
   };
@@ -314,8 +310,8 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
     : getApiKey()
     ? getAISettings().profile ? 'Ready · profile set' : 'Ready · add your profile'
     : canSetApiKey()
-    ? 'No API key yet — add one to start'
-    : 'No API key yet — ask Abhi to add one';
+    ? 'Not set up — COACH Pro or your own key'
+    : 'No key yet — ask whoever invited you';
   const lastSync = getLastSync();
   const syncStatus =
     lastSync?.status === 'ok'
@@ -403,39 +399,16 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
         {cloudProActive() && (
           <p className="body consent__small" style={{ marginTop: 8 }}>You're on COACH Pro — no key needed; the coach runs on COACH's server.</p>
         )}
-        {canSetApiKey() && !cloudProActive() ? (
-          <>
-            <div className="q-label">{account.selfServe ? 'Your Gemini API key' : 'Gemini API key (shared)'}</div>
-            <div className="settings-key-row">
-              <input
-                className="input"
-                type={showKey ? 'text' : 'password'}
-                placeholder="AIzaSy..."
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                style={{ marginTop: 0, flex: 1 }}
-              />
-              <button
-                className="ghost-btn"
-                onClick={() => setShowKey(!showKey)}
-                style={{ flexShrink: 0 }}
-              >
-                {showKey ? 'Hide' : 'Show'}
-              </button>
-            </div>
-            <p className="body" style={{ marginTop: 8, fontSize: 12.5, color: 'var(--muted)' }}>
-              {account.selfServe ? 'Only your account uses it.' : 'Shared by everyone you invited.'} Free at{' '}
-              <a
-                href="https://aistudio.google.com/apikey"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="link"
-              >
-                aistudio.google.com/apikey
-              </a>
-            </p>
-          </>
-        ) : null}
+        {!cloudProActive() && !aiReady() && (
+          <button className="big-btn" onClick={() => openSheet('pro')}>Get COACH Pro — no key needed</button>
+        )}
+        {canSetApiKey() && !cloudProActive() && (
+          // bring your own key: free, but not what most people want first
+          <details className="consent__details" style={{ marginTop: 14 }}>
+            <summary>Advanced — your own Gemini key</summary>
+            <OwnKeyForm />
+          </details>
+        )}
 
         <div className="q-label" style={canSetApiKey() ? undefined : { marginTop: 0 }}>About you</div>
         <textarea
@@ -772,8 +745,8 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
       </Section>
 
       {account && (
-        <Section id="account" title="Send feedback" icon="chat_bubble" status="Straight to Abhi" open={open.account} onToggle={() => toggle('account')}>
-          <div className="q-label" style={{ marginTop: 0 }}>Send feedback to Abhi</div>
+        <Section id="account" title="Send feedback" icon="chat_bubble" status="Straight to the developer" open={open.account} onToggle={() => toggle('account')}>
+          <div className="q-label" style={{ marginTop: 0 }}>Send feedback to the developer</div>
           <textarea
             className="input textarea"
             style={{ marginTop: 0, minHeight: 80 }}

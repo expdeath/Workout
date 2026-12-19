@@ -106,7 +106,7 @@ function bg(promise, what) {
 
 export class AccountBlockedError extends Error {
   constructor(email) {
-    super(`${email} has been turned off on COACH. Ask Abhi if that's a mistake.`);
+    super(`${email} has been turned off on COACH. Use Send feedback if that's a mistake.`);
     this.email = email;
   }
 }

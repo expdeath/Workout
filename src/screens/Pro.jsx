@@ -3,6 +3,8 @@ import Icon from '../components/Icon';
 import { StatusPill } from '../components/Shell';
 import { cloudPro, cloudProActive, cloudRefreshPro, currentAccount, REVENUECAT_WEB_KEY, PRO_PRICE } from '../db/cloud';
 import { logEvent } from '../db/db';
+import { getApiKey, setApiKey, canSetApiKey } from '../utils/storage';
+import { PanelSheet } from '../components/Shell';
 
 // COACH Pro: the AI coach without bringing your own Gemini key — the
 // COACH server answers with the owner's key (functions/index.js).
@@ -98,5 +100,56 @@ export default function ProSection({ onChange }) {
         <a className="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy</a>
       </p>
     </>
+  );
+}
+
+/** The bring-your-own-key form (free; Settings → AI Coach → Advanced, and
+ *  the bottom of ProSheet). Self-serve accounts set their own key; the
+ *  admin sets the one invited accounts share. */
+export function OwnKeyForm() {
+  const selfServe = !!currentAccount()?.selfServe;
+  const [key, setKey] = useState(getApiKey());
+  const [show, setShow] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const dirty = key.trim() !== getApiKey();
+  return (
+    <>
+      <div className="q-label">{selfServe ? 'Your Gemini API key' : 'Gemini API key (shared)'}</div>
+      <div className="settings-key-row">
+        <input className="input" type={show ? 'text' : 'password'} placeholder="AIzaSy..." value={key}
+          onChange={(e) => setKey(e.target.value)} style={{ marginTop: 0, flex: 1 }} />
+        <button className="ghost-btn" onClick={() => setShow(!show)} style={{ flexShrink: 0 }}>{show ? 'Hide' : 'Show'}</button>
+      </div>
+      <p className="body" style={{ marginTop: 8, fontSize: 12.5, color: 'var(--muted)' }}>
+        {selfServe ? 'Only your account uses it.' : 'Shared by everyone you invited.'} Free at{' '}
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="link">aistudio.google.com/apikey</a>
+      </p>
+      <button className="outline-btn" disabled={!dirty} onClick={() => {
+        setApiKey(key.trim());
+        logEvent('api_key_saved');
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
+      }}>{saved ? '✓ Saved' : 'Save key'}</button>
+    </>
+  );
+}
+
+/** Shown when someone without COACH Pro or a key of their own reaches for
+ *  the AI coach (generating a session, the chat, "Build with coach"): the
+ *  Pro offer, and underneath it the free alternative — your own key. */
+export function ProSheet({ onClose }) {
+  return (
+    <PanelSheet title="AI Coach" onClose={onClose}>
+      <p className="body" style={{ color: 'var(--muted)', marginBottom: 14 }}>
+        Planning sessions, the coach chat and reviews run on the AI coach. Saved workouts and everything you log stay free.
+      </p>
+      <ProSection />
+      {canSetApiKey() && !cloudProActive() && (
+        <details className="consent__details" style={{ marginTop: 18 }}>
+          <summary>Or use your own Gemini key — free</summary>
+          <OwnKeyForm />
+        </details>
+      )}
+    </PanelSheet>
   );
 }

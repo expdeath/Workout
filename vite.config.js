@@ -52,5 +52,15 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    rollupOptions: {
+      output: {
+        // vendors in their own long-cached files: an app update doesn't
+        // make phones re-download Firebase or React
+        manualChunks(id) {
+          if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) return 'firebase';
+          if (id.includes('node_modules/react')) return 'react';
+        },
+      },
+    },
   },
 });
