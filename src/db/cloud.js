@@ -21,6 +21,8 @@ import {
   signInWithRedirect,
   getRedirectResult,
   signOut as fbSignOut,
+  connectAuthEmulator,
+  signInWithCredential,
 } from 'firebase/auth';
 import {
   initializeFirestore,
@@ -40,6 +42,7 @@ import {
   terminate,
   clearIndexedDbPersistence,
   waitForPendingWrites,
+  connectFirestoreEmulator,
 } from 'firebase/firestore';
 import { encodeValue, decodeValue, docId, eventDocId } from './firestoreCodec.js';
 
@@ -70,6 +73,17 @@ export const db = initializeFirestore(app, {
     ? { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }
     : {}),
 });
+
+// End-to-end tests (npm run e2e): the dev server with ?emu talks to the local
+// Firebase emulators instead of the real project, and the test signs in
+// through window.__emuSignIn. import.meta.env.DEV is false in builds, so
+// none of this reaches the live site.
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('emu')) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8085);
+  window.__emuSignIn = (email) =>
+    signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: email, email, email_verified: true, name: 'Test User' })));
+}
 
 // ── Mirror ───────────────────────────────────────────────────────
 
