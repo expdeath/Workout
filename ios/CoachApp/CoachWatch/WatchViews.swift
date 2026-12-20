@@ -224,7 +224,8 @@ private struct Dial: View {
                 Text(value.isEmpty ? "–" : value).font(W.num(24)).foregroundStyle(selected ? W.text : W.muted).lineLimit(1).minimumScaleFactor(0.6)
                 Text(unit).font(W.head(9, .medium)).foregroundStyle(W.muted)
             }
-            .frame(width: 50, height: 44)
+            // 50pt, but gives a little on the 40/41mm watches so − and + stay on screen
+            .frame(minWidth: 40, maxWidth: 50, minHeight: 44, maxHeight: 44)
             .background(W.card, in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? W.amber : .clear, lineWidth: 2))
         }
