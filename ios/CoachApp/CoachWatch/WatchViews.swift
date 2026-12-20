@@ -14,6 +14,10 @@ enum W {
     static let green = Color(red: 0x56 / 255, green: 0xE5 / 255, blue: 0xA9 / 255)
     static let red = Color(red: 0xF2 / 255, green: 0x6D / 255, blue: 0x5B / 255)
 
+    /// Behind every page: black with a faint amber glow at the top, so the
+    /// glass controls have a little colour to bend (still near-black for OLED).
+    static let backdrop = RadialGradient(colors: [amber.opacity(0.16), .black], center: .top, startRadius: 0, endRadius: 190)
+
     static func num(_ size: CGFloat) -> Font { .custom("BarlowCondensed-Bold", size: size) }
     static func head(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
         .custom(weight == .bold ? "SpaceGrotesk-Bold" : "SpaceGrotesk-Medium", size: size)
@@ -55,6 +59,9 @@ struct WatchRoot: View {
                 }
             }
         }
+        // the glow covers the whole screen, not just the content's box
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(W.backdrop.ignoresSafeArea())
         .onChange(of: s.active) { _, active in
             if !active { page = .set; picked = nil; logged = nil }
         }
@@ -226,8 +233,8 @@ private struct Dial: View {
             }
             // 50pt, but gives a little on the 40/41mm watches so − and + stay on screen
             .frame(minWidth: 40, maxWidth: 50, minHeight: 44, maxHeight: 44)
-            .background(W.card, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? W.amber : .clear, lineWidth: 2))
+            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? W.amber : .clear, lineWidth: 2))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(value) \(unit)")
@@ -243,7 +250,8 @@ private struct Round: View {
 
     var body: some View {
         Button(action: action) {
-            Text(label).font(W.num(20)).foregroundStyle(W.text).frame(width: 26, height: 26).background(W.pill, in: Circle())
+            Text(label).font(W.num(20)).foregroundStyle(W.text).frame(width: 26, height: 26)
+                .glassEffect(.regular.interactive(), in: .circle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(desc)
@@ -264,7 +272,7 @@ private struct Pill: View {
         Button(action: action) {
             Text(label).font(W.head(tall ? 16 : 13)).foregroundStyle(fg).lineLimit(1)
                 .padding(.horizontal, 12).frame(maxWidth: tall ? .infinity : nil, minHeight: tall ? 38 : 30)
-                .background(bg, in: Capsule())
+                .glassEffect(bg == W.pill ? .regular.interactive() : .regular.tint(bg).interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
     }
@@ -308,7 +316,8 @@ private struct RestPage: View {
                                 PhoneLink.shared.send(WatchCommand.effort, ex: logged.ex, name: logged.name, set: logged.set, effort: on ? "" : e)
                             } label: {
                                 Text(e).font(W.head(10, .medium)).foregroundStyle(on ? W.bg : c)
-                                    .padding(.horizontal, 6).padding(.vertical, 4).background(on ? c : W.pill, in: Capsule())
+                                    .padding(.horizontal, 6).padding(.vertical, 4)
+                                    .glassEffect(on ? .regular.tint(c).interactive() : .regular.interactive(), in: .capsule)
                             }
                             .buttonStyle(.plain)
                         }
