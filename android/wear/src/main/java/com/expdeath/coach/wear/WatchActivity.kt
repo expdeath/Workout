@@ -1,5 +1,15 @@
 package com.expdeath.coach.wear
 
+import androidx.compose.ui.draw.drawBehind
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.glass.hazeGlass
+import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeInput
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -122,6 +132,33 @@ private object W {
     val head = FontFamily(Font(R.font.space_grotesk_bold, FontWeight.Bold), Font(R.font.space_grotesk_medium, FontWeight.Medium))
 }
 
+// ── Glass (the phone app's ui/Glass.kt, for the wrist) ─────────
+// The backdrop — black with a faint amber glow — is the glass's only source:
+// the buttons bend it, never the live screen, so it stays cheap to draw.
+
+private val LocalGlass = staticCompositionLocalOf<HazeState?> { null }
+
+/** Black with a faint amber glow at the top (still near-black for OLED). */
+private fun Modifier.backdrop(): Modifier = drawBehind {
+    drawRect(Brush.radialGradient(listOf(W.amber.copy(alpha = 0.16f), Color.Black), center = Offset(size.width / 2, 0f), radius = size.width * 0.9f))
+}
+
+private fun glassStyle(shape: RoundedCornerShape, tint: Color?) = GlassStyle {
+    shape(shape)
+    tint(tint ?: W.bg.copy(alpha = 0.72f))
+    backgroundColor(W.bg)
+    fallbackColor(tint ?: W.pill)
+}
+
+/** This element as glass; `tint` for the coloured actions (DONE, Next set). */
+@Composable
+private fun Modifier.glass(shape: RoundedCornerShape, tint: Color? = null): Modifier {
+    val source = LocalGlass.current ?: return this.background(tint ?: W.pill, shape)
+    val input = remember(source) { HazeInput.Sources(source) }
+    val style = remember(shape, tint) { glassStyle(shape, tint) }
+    return this.hazeGlass(input, style).clip(shape)
+}
+
 private fun num(size: Int, color: Color = W.text) = TextStyle(fontFamily = W.data, fontWeight = FontWeight.Bold, fontSize = size.sp, color = color)
 private fun head(size: Int, color: Color = W.text, weight: FontWeight = FontWeight.Bold) = TextStyle(fontFamily = W.head, fontWeight = weight, fontSize = size.sp, color = color)
 
@@ -156,8 +193,11 @@ private fun CoachWatch() {
         if (wanted.isNotEmpty() && !asked) { asked = true; perms.launch(wanted.toTypedArray()) } else WorkoutService.start(ctx)
     }
 
+    val glass = rememberHazeState()
     MaterialTheme {
         Box(Modifier.fillMaxSize().background(W.bg), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().hazeSource(glass).backdrop())
+            CompositionLocalProvider(LocalGlass provides glass) {
             val rest = s.rest?.takeIf { now < it.endsAt + 4_000 }
             when {
                 !s.active && s.finished -> DoneScreen(s)
@@ -169,6 +209,7 @@ private fun CoachWatch() {
                     onList = { page = Page.List },
                     onLogged = { l, finishedExercise -> logged = l; if (finishedExercise) picked = null },
                     onNext = { picked = null })
+            }
             }
         }
     }
@@ -288,7 +329,7 @@ private fun fmtNum(n: Double) = if (n == n.roundToLong().toDouble()) n.roundToLo
 @Composable
 private fun Dial(value: String, unit: String, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.width(58.dp).clip(RoundedCornerShape(12.dp)).background(W.card)
+        Modifier.width(58.dp).glass(RoundedCornerShape(12.dp))
             .border(2.dp, if (selected) W.amber else Color.Transparent, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick).padding(vertical = 4.dp)
             .semantics { contentDescription = "$value $unit" + if (selected) ", selected — turn the crown to change" else "" },
@@ -301,14 +342,14 @@ private fun Dial(value: String, unit: String, selected: Boolean, onClick: () -> 
 
 @Composable
 private fun Round(label: String, desc: String, onClick: () -> Unit) {
-    Box(Modifier.size(30.dp).clip(CircleShape).background(W.pill).clickable(onClick = onClick).semantics { contentDescription = desc }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(30.dp).glass(RoundedCornerShape(50)).clickable(onClick = onClick).semantics { contentDescription = desc }, contentAlignment = Alignment.Center) {
         Text(label, style = num(22))
     }
 }
 
 @Composable
 private fun Pill(label: String, bg: Color, fg: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(50)).background(bg).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.glass(RoundedCornerShape(50), if (bg == W.pill) null else bg).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
         Text(label, style = head(14, fg), maxLines = 1)
     }
 }
@@ -342,7 +383,7 @@ private fun RestScreen(s: WatchState, rest: WRest, now: Long, logged: Logged?) {
                     for ((e, c) in listOf("easy" to W.green, "good" to W.amber, "grind" to W.red)) {
                         val on = ratable.e == e
                         Text(e, style = head(11, if (on) W.bg else c, FontWeight.Medium),
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) c else W.pill)
+                            modifier = Modifier.glass(RoundedCornerShape(50), if (on) c else null)
                                 .clickable { PhoneLink.send(WatchCommand.EFFORT, ex = logged.ex, name = logged.name, set = logged.set, effort = if (on) "" else e) }
                                 .padding(horizontal = 8.dp, vertical = 5.dp))
                     }

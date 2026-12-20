@@ -9,6 +9,7 @@ plugins {
 android {
     namespace = "com.expdeath.coach.wear"
     compileSdk = 37
+    compileSdkMinor = 2 // Haze 2.3 needs 37.1+
 
     defaultConfig {
         applicationId = "com.expdeath.coach"
@@ -38,6 +39,10 @@ android {
 
 dependencies {
     implementation(project(":watchlink"))
+    // Liquid Glass buttons (the phone app's look); the glass only refracts the
+    // static backdrop, never live content, to keep it cheap on a watch battery
+    implementation("dev.chrisbanes.haze:haze:2.3.0")
+    implementation("dev.chrisbanes.haze:haze-glass:2.3.0")
 
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.ui:ui")
