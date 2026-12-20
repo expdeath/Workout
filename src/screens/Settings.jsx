@@ -223,9 +223,10 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
   const [confirmOut, setConfirmOut] = useState(false);
   const [outMsg, setOutMsg] = useState(''); // why sign-out refused
   const [aiOn, setAiOn] = useState(hasAIConsent);
-  // COACH Pro status comes from the server (entitlements/{id}) — redraw when it changes
+  // COACH Pro status (entitlements/{id}) and the Gemini key (this or another
+  // device) decide what the AI Coach section offers — redraw when they change
   const [, setProTick] = useState(0);
-  useEffect(() => onCloudChange((w) => w === 'pro' && setProTick((n) => n + 1)), []);
+  useEffect(() => onCloudChange((w) => ['pro', 'account', 'shared'].includes(w) && setProTick((n) => n + 1)), []);
   // Delete account: a sheet that asks you to type DELETE
   const [deleting, setDeleting] = useState(null); // null | { typed, busy, error }
   const runDelete = async () => {
@@ -406,7 +407,8 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
           // bring your own key: free, but not what most people want first
           <details className="consent__details" style={{ marginTop: 14 }}>
             <summary>Advanced — your own Gemini key</summary>
-            <OwnKeyForm />
+            {/* re-render so the Pro offer and status line see the new key */}
+            <OwnKeyForm onSaved={() => setProTick((n) => n + 1)} />
           </details>
         )}
 
