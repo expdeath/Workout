@@ -1,0 +1,222 @@
+// End-to-end test of the website: every main flow on a phone-sized screen,
+// then the desktop layout, against local Firebase emulators (nothing touches
+// the real project) with Gemini mocked.
+//
+//   npm run e2e            (needs Java for the Firestore emulator, and Chrome)
+//
+// It starts the Auth + Firestore emulators and the dev server itself, signs
+// up a fresh account each run (the ?emu hook in src/db/cloud.js), and writes
+// a screenshot per step to e2e-results/. Exit code 1 if any step fails.
+import { spawn } from 'node:child_process';
+import { mkdirSync, rmSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+const S = 'e2e-results';
+const PORT = 5199;
+const URL = `http://localhost:${PORT}/?emu`;
+rmSync(S, { recursive: true, force: true });
+mkdirSync(S, { recursive: true });
+
+const procs = [];
+function start(cmd, args, ready) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    procs.push(p);
+    const timer = setTimeout(() => reject(new Error(`${cmd} ${args.join(' ')} didn't start`)), 120_000);
+    const check = (d) => { if (ready.test(String(d))) { clearTimeout(timer); resolve(); } };
+    p.stdout.on('data', check);
+    p.stderr.on('data', check);
+    p.on('exit', (code) => reject(new Error(`${cmd} exited (${code})`)));
+  });
+}
+const stopAll = () => procs.forEach((p) => { try { process.kill(-p.pid); } catch {} });
+process.on('exit', stopAll);
+process.on('SIGINT', () => { stopAll(); process.exit(130); });
+
+console.log('starting the Firebase emulators and the dev server…');
+await start('npx', ['-y', 'firebase-tools@14', 'emulators:start', '--only', 'auth,firestore', '--project', 'heath-9a322'], /All emulators ready/);
+await start('npx', ['vite', '--port', String(PORT), '--strictPort', '--no-open'], /Local:/);
+
+const results = [];
+const consoleErrors = [];
+let n = 0;
+const browser = await chromium.launch({ channel: 'chrome' });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+const page = await ctx.newPage();
+page.setDefaultTimeout(10000);
+page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
+page.on('pageerror', (e) => consoleErrors.push('PAGEERROR ' + e.message.slice(0, 200)));
+
+// Gemini, mocked: a plan for workout generation, a plain answer for everything else
+let geminiCalls = 0;
+await page.route('**/generativelanguage.googleapis.com/**', async (route) => {
+  geminiCalls++;
+  const body = route.request().postData() || '';
+  const plan = { sessionType: 'Pull', title: 'Back & biceps', recoveryScore: 72, reasoning: 'Mock plan from the test.',
+    warmup: ['5 min row'], cooldown: ['hang 30s'], estTimeMin: 45, concerns: '',
+    exercises: [{ name: 'Lat Pulldown', sets: 3, reps: '8-10', rpe: '8', rest: '90s', suggestedWeight: '50kg', notes: '' },
+                { name: 'Seated Row', sets: 3, reps: '10', rpe: '8', rest: '90s', suggestedWeight: '45kg', notes: '' }] };
+  const isPlan = /sessionType/.test(body) && /exercises/.test(body);
+  const text = isPlan ? JSON.stringify(plan) : 'Mock coach: warm up with 2 light sets.';
+  await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }] }) });
+});
+
+const shot = async (name) => { n++; await page.screenshot({ path: `${S}/e2e-${String(n).padStart(2, '0')}-${name}.png` }); };
+async function step(name, fn) {
+  try { await fn(); results.push(['PASS', name]); await shot(name); }
+  catch (e) { results.push(['FAIL', name, e.message.replace(/\s+/g, ' ').slice(0, 420)]); await shot('FAIL-' + name).catch(() => {}); }
+}
+const btn = (re) => page.getByRole('button', { name: re }).filter({ visible: true }).first();
+const aria = (l) => page.locator(`button:visible[aria-label^="${l}"]`).first();
+const tab = (label) => page.locator('.tab-bar__item', { hasText: label });
+const see = async (re, t = 8000) => page.getByText(re).first().waitFor({ state: 'visible', timeout: t });
+const closeSheet = async () => { await page.locator('.chat-sheet-backdrop').first().click({ position: { x: 20, y: 20 } }); await page.waitForTimeout(400); };
+
+await step('sign-up + consent screen', async () => {
+  await page.goto(URL); await page.waitForTimeout(2000);
+  await page.evaluate(() => window.__emuSignIn(`tester-${Date.now()}@example.com`));
+  await page.waitForTimeout(1200); await page.reload(); await see(/your ai coach/i, 15000);
+});
+await step('allow AI → lands on Today (not Settings)', async () => {
+  await btn(/allow the ai coach/i).click(); await see(/ready/i); await tab('Today').waitFor();
+  if (await page.getByText(/advanced — your own gemini key/i).isVisible()) throw new Error('Settings opened');
+});
+await step('glass chrome present', async () => {
+  const r = await page.evaluate(() => {
+    const tb = getComputedStyle(document.querySelector('.tab-bar'));
+    const hd = getComputedStyle(document.querySelector('.tab-header'));
+    return { tabRadius: tb.borderRadius, tabBlur: tb.backdropFilter || tb.webkitBackdropFilter, headerPos: hd.position };
+  });
+  if (!r.tabRadius.startsWith('999') || !/blur/.test(r.tabBlur) || r.headerPos !== 'sticky') throw new Error(JSON.stringify(r));
+});
+await step('Start workout without AI → Pro sheet', async () => {
+  await btn(/start workout/i).click(); await see(/coach pro/i); await see(/use your own gemini key/i); await closeSheet();
+});
+await step('chat without AI → Pro sheet', async () => {
+  await aria('Ask the coach').click(); await see(/coach pro/i); await closeSheet();
+});
+await step('Workouts: build a saved workout by hand', async () => {
+  await page.getByText(/my workouts/i).first().click(); await page.waitForTimeout(800);
+  await btn(/^new/i).click();
+  await page.getByPlaceholder('e.g. Upper A, Leg day, Daily core').fill('Upper A');
+  await page.getByPlaceholder('Exercise').first().fill('Bench Press');
+  await page.getByPlaceholder('8-10').first().fill('8');
+  await page.getByPlaceholder('auto').first().fill('60');
+  await btn(/^save/i).click(); await see('Upper A');
+});
+await step('start saved workout (no AI) → check-in', async () => {
+  await btn(/^start/i).click(); await see(/start upper a/i, 8000);
+});
+await step('runs as written → workout screen', async () => {
+  await btn(/start upper a/i).click(); await see(/bench press/i, 15000);
+  await page.locator('.set-chk').first().waitFor();
+  if (await page.getByText(/coach unavailable/i).isVisible()) throw new Error('no-AI saved workout shows a failure warning');
+});
+await step('log set 1 → glass rest timer', async () => {
+  const inputs = page.locator('.set-input');
+  await inputs.nth(0).fill('60'); await inputs.nth(1).fill('8');
+  await page.locator('.set-chk').first().click();
+  await page.locator('.rest-bar').waitFor({ timeout: 5000 });
+  const r = await page.evaluate(() => getComputedStyle(document.querySelector('.rest-bar')).borderRadius);
+  if (!r.startsWith('999')) throw new Error('rest bar radius ' + r);
+});
+await step('log remaining sets', async () => {
+  const chks = page.locator('.set-chk:not(.set-chk-on)');
+  let c = await chks.count();
+  for (let i = 0; i < c; i++) {
+    const inputs = page.locator('.set-row').filter({ has: page.locator('.set-chk:not(.set-chk-on)') }).first().locator('.set-input');
+    if (await inputs.count() >= 2) { await inputs.nth(0).fill('62.5'); await inputs.nth(1).fill('8'); }
+    await page.locator('.set-chk:not(.set-chk-on)').first().click(); await page.waitForTimeout(200);
+  }
+  if (await page.locator('.set-chk:not(.set-chk-on)').count()) throw new Error('sets left');
+});
+await step('finish → save session → Today shows done', async () => {
+  await btn(/finish session/i).scrollIntoViewIfNeeded(); await btn(/finish session/i).click();
+  await btn(/save session/i).waitFor(); await btn(/save session/i).click();
+  await see(/nice work|session done|done/i, 10000);
+});
+await step('Log tab lists the session', async () => {
+  await tab('Log').click(); await see(/bench press/i);
+});
+await step('history detail opens and goes back', async () => {
+  await page.locator('.session-card, .card').filter({ hasText: /bench press/i }).first().click().catch(() => page.getByText(/bench press/i).first().click());
+  await page.waitForTimeout(800);
+  const back = page.getByRole('button', { name: /back/i }).first();
+  if (await back.isVisible()) await back.click(); else await page.goBack();
+  await tab('Log').waitFor();
+});
+await step('add a past workout', async () => {
+  await btn(/add past workout|log workout/i).click(); await page.waitForTimeout(600);
+  await page.getByPlaceholder('Exercise').first().fill('Squat');
+  await page.getByPlaceholder('kg').first().fill('80'); await page.getByPlaceholder('reps').first().fill('5');
+  await btn(/^save|log it|save workout/i).click(); await page.waitForTimeout(1200);
+  await tab('Log').click(); await see(/squat/i);
+});
+await step('Records shows the PRs', async () => {
+  await tab('Records').click(); await see(/bench press/i); await see(/squat/i);
+});
+await step('Progress has charts (2 sessions)', async () => {
+  await tab('Progress').click(); await page.waitForTimeout(800);
+  if (await page.getByText(/log two sessions to unlock/i).isVisible()) throw new Error('still locked');
+});
+await step('Settings: AI not set up, Advanced own key', async () => {
+  await tab('Settings').click(); await see(/not set up — coach pro or your own key/i);
+  await page.getByText(/^ai coach$/i).first().click(); await page.waitForTimeout(500);
+  await page.getByText(/advanced — your own gemini key/i).click();
+  await page.locator('input[placeholder="AIzaSy..."]').fill('AIzaFAKE-test-key');
+  await btn(/save key/i).click(); await see(/✓ saved/i, 5000);
+  // with a key, the Pro offer goes and the status line updates
+  if (await page.getByText(/get coach pro — no key needed/i).isVisible()) throw new Error('Pro offer still shown after saving a key');
+  await page.locator('.panel-sheet .icon-btn').first().click(); await page.waitForTimeout(400);
+  await see(/ready/i);
+});
+await step('coach chat answers (mock Gemini)', async () => {
+  await aria('Ask the coach').click(); await page.waitForTimeout(600);
+  const inp = page.locator('.chat-sheet input, .chat-sheet textarea').first();
+  await inp.fill('how heavy should warm-ups be?'); await inp.press('Enter');
+  await see(/mock coach: warm up/i, 15000); await closeSheet();
+});
+await step('AI plan generation (mock Gemini) → workout', async () => {
+  await tab('Today').click(); await page.waitForTimeout(500);
+  await btn(/plan another session|start workout/i).click(); await page.waitForTimeout(800);
+  const coachPlans = page.getByText(/coach plans it/i).first(); if (await coachPlans.isVisible()) await coachPlans.click();
+  await btn(/build session/i).scrollIntoViewIfNeeded(); await btn(/build session/i).click();
+  await see(/lat pulldown/i, 20000); await see(/seated row/i);
+});
+await step('cancel the AI session', async () => {
+  await aria('Cancel this session').click();
+  await page.getByRole('button', { name: /^discard/i }).filter({ visible: true }).last().click(); await see(/ready|nice work|done/i);
+});
+await step('search finds the exercise', async () => {
+  await aria('Search').click(); await page.waitForTimeout(400);
+  await page.locator('.panel-sheet input').fill('squat');
+  await page.locator('.panel-sheet').getByText(/80 kg × 5/i).waitFor();
+  await page.keyboard.press('Escape'); await page.locator('.panel-sheet').waitFor({ state: 'detached', timeout: 3000 });
+});
+await step('notifications sheet', async () => {
+  await aria('Notifications').click(); await page.locator('.panel-sheet').waitFor();
+  await page.locator('.panel-sheet [aria-label="Close"]').click(); await page.locator('.panel-sheet').waitFor({ state: 'detached', timeout: 3000 });
+});
+await step('profile: rename shows in header', async () => {
+  await aria('Profile').click(); await page.waitForTimeout(500);
+  const name = page.locator('.panel-sheet input').first(); await name.fill('Abhi Test');
+  await page.locator('.panel-sheet').getByRole('button', { name: /^save/i }).click(); await page.waitForTimeout(800);
+  await page.getByText(/(ready|nice work), abhi/i).filter({ visible: true }).first().waitFor();
+});
+await step('desktop layout (1440px)', async () => {
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(800);
+  for (const t of ['Today', 'Log', 'Progress', 'Records', 'Settings']) {
+    await page.locator('.tab-header__link', { hasText: t }).first().click(); await page.waitForTimeout(700);
+    await page.screenshot({ path: `${S}/e2e-desk-${t}.png` });
+  }
+  const pos = await page.evaluate(() => getComputedStyle(document.querySelector('.tab-header')).backdropFilter);
+  if (!/blur/.test(pos)) throw new Error('desktop nav not glass: ' + pos);
+});
+const failed = results.filter((r) => r[0] === 'FAIL').length;
+console.log(results.map((r) => r.join('  ')).join('\n'));
+console.log(`\n${results.length - failed}/${results.length} steps passed · gemini calls: ${geminiCalls}`);
+console.log('console errors:', consoleErrors.length ? '\n  ' + [...new Set(consoleErrors)].join('\n  ') : 'none');
+console.log(`screenshots: ${S}/`);
+await browser.close();
+stopAll();
+process.exit(failed || consoleErrors.length ? 1 : 0);

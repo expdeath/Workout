@@ -16,3 +16,12 @@ A zero-friction daily training app: check in for 60 seconds (or one tap), and an
 - **Gym-proof** — offline PWA, wake-locked rest timer, last-time hints, one-tap exercise swaps, mid-workout coach chat
 
 Built with React + Vite, hand-rolled SVG charts, IndexedDB, and the Gemini API.
+
+## Testing
+
+`npm run e2e` runs the website's end-to-end test: 24 steps covering sign-up,
+the Pro offer, saved workouts, logging, history, records, settings, the AI
+coach (mocked), search and the desktop layout. It starts the Firebase
+emulators and the dev server itself (needs Java and Chrome), signs up a fresh
+throwaway account, and saves a screenshot per step to `e2e-results/`. Nothing
+touches the real Firebase project.
