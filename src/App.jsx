@@ -366,7 +366,8 @@ export default function App() {
         if (!template) throw e;
         // the coach is unreachable — a saved workout still runs, as written
         logEvent('generation_failed', { message: e.message, fallback: 'saved workout' });
-        plan = { ...templateToPlan(template, history), concerns: "Coach unavailable — weights are from your history." };
+        // no AI set up is the free plan working as intended, not a failure: no warning
+        plan = { ...templateToPlan(template, history), concerns: aiReady() ? 'Coach unavailable — weights are from your history.' : '' };
       }
       plan = appendAddOns(plan, addOns, history);
       logEvent('plan_generated', {

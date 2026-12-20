@@ -106,7 +106,7 @@ export default function ProSection({ onChange }) {
 /** The bring-your-own-key form (free; Settings → AI Coach → Advanced, and
  *  the bottom of ProSheet). Self-serve accounts set their own key; the
  *  admin sets the one invited accounts share. */
-export function OwnKeyForm() {
+export function OwnKeyForm({ onSaved }) {
   const selfServe = !!currentAccount()?.selfServe;
   const [key, setKey] = useState(getApiKey());
   const [show, setShow] = useState(false);
@@ -128,6 +128,7 @@ export function OwnKeyForm() {
         setApiKey(key.trim());
         logEvent('api_key_saved');
         setSaved(true);
+        onSaved?.();
         setTimeout(() => setSaved(false), 2000);
       }}>{saved ? '✓ Saved' : 'Save key'}</button>
     </>
