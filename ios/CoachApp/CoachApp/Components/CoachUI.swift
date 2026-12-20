@@ -307,25 +307,29 @@ struct ChatInputRow: View {
     private var canSend: Bool { !busy && !text.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                TextField("", text: Binding(get: { text }, set: { text = String($0.prefix(500)) }),
-                          prompt: Text(placeholder).foregroundStyle(Theme.dim), axis: .vertical)
-                    .font(Theme.body(16))
-                    .lineLimit(1...4)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
-                    .onSubmit(send)
-                Button(action: send) {
-                    Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.onAmber)
-                        .frame(width: 44, height: 44)
-                        .glassEffect(.regular.tint(Theme.amber).interactive(), in: .circle)
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .opacity(canSend ? 1 : 0.5)
-                .accessibilityLabel("Send")
+        HStack(spacing: 10) {
+            // single line: Return sends, like the web app
+            TextField("", text: Binding(get: { text }, set: { text = String($0.prefix(500)) }),
+                      prompt: Text(placeholder).foregroundStyle(Theme.dim))
+                .font(Theme.body(16))
+                .accessibilityIdentifier("chat-input")
+                .submitLabel(.send)
+                .onSubmit(send)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .glassEffect(.regular.interactive(), in: .capsule)
+            // its own glass button — sharing a GlassEffectContainer with the
+            // field merged the two shapes and the field took the tap
+            Button(action: send) {
+                Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
+                    .frame(width: 30, height: 30)
             }
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.circle)
+            .tint(Theme.amber)
+            .foregroundStyle(Theme.onAmber)
+            .disabled(!canSend)
+            .accessibilityLabel("Send")
+            .accessibilityIdentifier("chat-send")
         }
     }
 }

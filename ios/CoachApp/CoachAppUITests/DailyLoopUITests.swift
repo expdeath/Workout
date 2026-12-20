@@ -21,6 +21,12 @@ final class DailyLoopUITests: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
     }
 
+    /// The native navigation bar's back button (labelled with the screen
+    /// underneath, e.g. "TODAY", not "Back").
+    private func back() {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+    }
+
     private var readiness: String? {
         app.descendants(matching: .any)["readiness"].value as? String
     }
@@ -65,7 +71,7 @@ final class DailyLoopUITests: XCTestCase {
 
         app.swipeDown()
         app.swipeDown()
-        button("Back").tap()
+        back()
         XCTAssertTrue(button("Start workout").waitForExistence(timeout: 5))
     }
 
@@ -147,7 +153,7 @@ final class DailyLoopUITests: XCTestCase {
         app.staticTexts["Flat Dumbbell Press: 24kg×11"].tap()
         XCTAssertTrue(text("24kg×11").waitForExistence(timeout: 5))
         XCTAssertTrue(text("Coach debrief").exists)
-        button("Back").tap()
+        back()
 
         // edit in place: 11 reps → 12
         XCTAssertTrue(app.buttons["Session options"].firstMatch.waitForExistence(timeout: 5))
@@ -196,15 +202,15 @@ final class DailyLoopUITests: XCTestCase {
 
         // coach chat from the floating button
         app.buttons["Ask the coach"].tap()
-        XCTAssertTrue(app.buttons["Close chat"].waitForExistence(timeout: 5))
-        let ask = app.textFields["Ask the coach…"]
+        XCTAssertTrue(button("Close").waitForExistence(timeout: 5))
+        let ask = app.descendants(matching: .any)["chat-input"]
         ask.tap()
         ask.typeText("how heavy should warm-up sets be?")
-        app.buttons["Send"].tap()
+        app.buttons["chat-send"].tap()
         XCTAssertTrue(text("how heavy should warm-up sets be?").waitForExistence(timeout: 5), "message bubble shows")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'key'")).firstMatch.waitForExistence(timeout: 30),
                       "the seeded fake key → an error the user can act on")
-        app.buttons["Close chat"].tap()
+        button("Close").tap()
 
         // records + progress open and show the seeded session
         button("Records").tap()
@@ -221,9 +227,10 @@ final class DailyLoopUITests: XCTestCase {
         XCTAssertTrue(button("Save gym setup").waitForExistence(timeout: 3))
         button("Close").tap()
         XCTAssertTrue(button("Save gym setup").waitForNonExistence(timeout: 5), "the sheet closed")
-        // the watch section explains the Watch app
+        // the Apple Health section (the Watch app's own block waits for 1.1)
         text("Apple Watch & Health").tap()
-        XCTAssertTrue(text("COACH on your Watch").waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Apple Health'")).firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(text("COACH on your Watch").exists)
         button("Close").tap()
         // the list is taller than the screen (COACH Pro, Alerts & reports…) — scroll to it
         let feedback = text("Send feedback")

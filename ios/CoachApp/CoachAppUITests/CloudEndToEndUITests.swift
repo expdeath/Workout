@@ -118,12 +118,12 @@ final class CloudEndToEndUITests: XCTestCase {
 
         XCTContext.runActivity(named: "coach chat: a real answer") { _ in
             app.buttons["Ask the coach"].tap()
-            XCTAssertTrue(app.buttons["Close chat"].waitForExistence(timeout: 5))
-            type(app.textFields["Ask the coach…"], "Reply with the single word banana and nothing else.")
-            app.buttons["Send"].tap()
+            XCTAssertTrue(button("Close").waitForExistence(timeout: 5))
+            type(app.descendants(matching: .any)["chat-input"], "Reply with the single word banana and nothing else.")
+            app.buttons["chat-send"].tap()
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES[c] '\\\\W*banana\\\\W*'")).firstMatch.waitForExistence(timeout: 60),
                           "the coach answered")
-            app.buttons["Close chat"].tap()
+            button("Close").tap()
         }
 
         XCTContext.runActivity(named: "records + progress render") { _ in
