@@ -522,7 +522,8 @@ final class AppState {
                 // the coach is unreachable — a saved workout still runs, as written
                 LocalStore.shared.logEvent(type: "generation_failed", data: ["message": .string(error.localizedDescription), "fallback": .string("saved workout")])
                 plan = Workouts.templateToPlan(template, history)
-                plan.concerns = "Coach unavailable — weights are from your history."
+                // no AI set up is the free plan working as intended, not a failure: no warning
+                plan.concerns = Cloud.shared.aiReady ? "Coach unavailable — weights are from your history." : ""
             }
             plan = Workouts.appendAddOns(plan, addOns, history)
             LocalStore.shared.logEvent(type: "plan_generated", data: [
