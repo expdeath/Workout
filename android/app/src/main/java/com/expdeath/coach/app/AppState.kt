@@ -442,7 +442,8 @@ class AppState(private val debugStart: Screen? = null) {
                 if (e is CancellationException || template == null) throw e
                 // the coach is unreachable — a saved workout still runs, as written
                 LocalStore.logEvent("generation_failed", mapOf("message" to JSONValue.Str(e.message ?: ""), "fallback" to JSONValue.Str("saved workout")))
-                plan = Workouts.templateToPlan(template, history).copy(concerns = "Coach unavailable — weights are from your history.")
+                // no AI set up is the free plan working as intended, not a failure: no warning
+                plan = Workouts.templateToPlan(template, history).copy(concerns = if (Cloud.aiReady) "Coach unavailable — weights are from your history." else "")
             }
             plan = Workouts.appendAddOns(plan, addOns, history)
             LocalStore.logEvent("plan_generated", mapOf(
