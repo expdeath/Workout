@@ -238,6 +238,12 @@ export function SettingsRow({ icon, tint, title, subtitle, value, onClick }) {
  *  right-hand drawer). Rendered at the top of the page, so a sheet opened
  *  from inside a sticky column isn't trapped under the content beside it. */
 export function PanelSheet({ title, onClose, children }) {
+  // Escape closes it, like the × and a tap outside
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return createPortal(
     <>
       <div className="chat-sheet-backdrop" onClick={onClose} />
