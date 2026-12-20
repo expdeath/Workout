@@ -118,7 +118,8 @@ fun CoachChatSheet(app: AppState, onClose: () -> Unit) {
         }
     }
 
-    CoachSheet(onClose) {
+    // full height: half-open, the input sat below the fold
+    CoachSheet(onClose, full = true) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).imePadding()) {
             Row(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 T("Coach", Theme.head(26f, FontWeight.Bold), modifier = Modifier.weight(1f))
