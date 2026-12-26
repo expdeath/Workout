@@ -167,7 +167,13 @@ struct HistoryView: View {
             BodyPair.works(h.plan.exercises.map(\.name), height: 62)
             VStack(alignment: .leading, spacing: 2) {
                 Text(h.plan.sessionType).font(Theme.body(17, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
-                Text(Helpers.fmtDate(h.date)).font(Theme.meta(13)).foregroundStyle(Theme.muted)
+                HStack(spacing: 8) {
+                    Text(Helpers.fmtDate(h.date)).font(Theme.meta(13)).foregroundStyle(Theme.muted)
+                    if h.isFromHealth { HStack(spacing: 4) {
+                            Image(systemName: "heart.fill").font(.system(size: 12)).foregroundStyle(Theme.red).accessibilityLabel("From Apple Health")
+                            Caption("Health").accessibilityHidden(true)
+                        }.fixedSize() }
+                }
             }
             Spacer()
             if let open {
@@ -247,6 +253,10 @@ struct HistoryView: View {
                     HStack(spacing: 12) {
                         Text(Helpers.fmtDate(h.date)).font(Theme.meta(13)).foregroundStyle(Theme.muted)
                         if km > 0 && min > 0 { IconStat(icon: "clock", value: "\(Helpers.fmtKg(min)) min", label: "Time") }
+                        if h.isFromHealth { HStack(spacing: 4) {
+                            Image(systemName: "heart.fill").font(.system(size: 12)).foregroundStyle(Theme.red).accessibilityLabel("From Apple Health")
+                            Caption("Health").accessibilityHidden(true)
+                        }.fixedSize() }
                     }
                 }
                 Spacer()

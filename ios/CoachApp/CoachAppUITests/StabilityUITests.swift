@@ -150,20 +150,45 @@ final class StabilityUITests: XCTestCase {
 
     /// Settings → Apple Watch & Health → the system's permission screen.
     func testAppleHealthPermission() {
-        launch("settings")
+        launch("settings", ["COACH_DEBUG_HEALTH": "1"]) // puts three workouts "from another app" in Health
         let row = app.staticTexts["Apple Watch & Health"]
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         row.tap()
-        let connect = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Apple Health'")).firstMatch
+        let connect = app.buttons.matching(NSPredicate(format: "label ==[c] 'Sync with Apple Health' OR label ==[c] 'Sync everything again'")).firstMatch
         XCTAssertTrue(connect.waitForExistence(timeout: 5))
         connect.tap()
         sleep(4)
         assertAlive("Health permission open")
-        let all = app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'Turn On All' OR label ==[c] 'Turn All Categories On'")).firstMatch
-        if all.waitForExistence(timeout: 5) { all.tap() }
-        for name in ["Allow", "Done", "Don’t Allow"] where app.buttons[name].exists { app.buttons[name].tap(); break }
-        sleep(2)
-        assertAlive("Health permission closed")
+        let all = app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'Turn On All' OR label ==[c] 'Turn All Categories On' OR label BEGINSWITH 'Select All'")).firstMatch
+        // (a new simulator prepares its Health database for half a minute first)
+        for _ in 0..<60 where !all.exists && !app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '✓ Synced'")).firstMatch.exists { sleep(1) }
+        if all.exists { all.tap(); sleep(1) }
+        // (iOS 27: "Continue", which only exists once the end of the list is scrolled to)
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'Health Access'")).firstMatch
+        let go = app.buttons.matching(NSPredicate(format: "label ==[c] 'Allow' OR label ==[c] 'Continue'")).firstMatch
+        let everything = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'All Recorded Data'")).firstMatch
+        for _ in 0..<14 {
+            if everything.exists { everything.tap(); sleep(1) }
+            if go.exists, go.isHittable, go.frame.maxY < app.frame.maxY { go.tap(); sleep(2) } else if title.exists { app.swipeUp() } else { break }
+        }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '✓ Synced'")).firstMatch.waitForExistence(timeout: 40), app.debugDescription)
+        func tile(_ word: String) -> String {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", word + ": ")).firstMatch.label
+        }
+        let first = [tile("From Health"), tile("In Health"), tile("Days")]
+        print("COACH tiles:", first)
+        XCTAssertEqual(first[0], "From Health: 3")
+        XCTAssertEqual(first[2], "Days: 3", "steps 2 days and 500 days ago, a night 3 days ago")
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "health"; shot.lifetime = .keepAlways; add(shot)
+        // again: nothing arrives or leaves twice
+        connect.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '✓ Synced'")).firstMatch.waitForExistence(timeout: 40))
+        XCTAssertEqual([tile("From Health"), tile("In Health"), tile("Days")], first)
+        app.buttons["Close"].firstMatch.tap(); sleep(1)
+        button("Log").tap()
+        XCTAssertTrue(app.images.matching(NSPredicate(format: "label == 'From Apple Health'")).firstMatch.waitForExistence(timeout: 10))
+        let log = XCTAttachment(screenshot: app.screenshot()); log.name = "log"; log.lifetime = .keepAlways; add(log)
+        assertAlive("workouts in the log")
     }
 
     /// Records → Share, Settings → export and import: system sheets inside ours.

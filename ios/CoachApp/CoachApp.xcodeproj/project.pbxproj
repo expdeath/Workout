@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		00FF513A74862B1214633934 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 3B0691D0A32DA015655B2F62 /* FirebaseAppCheck */; };
 		0130ACD7F3581681D8FE1F06 /* AddPastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F606463A22634617CD2F0DB /* AddPastView.swift */; };
+		028DA6281DEAF5DA6840ED64 /* HealthWorkoutsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F4791A4B09B0C3B428A707F /* HealthWorkoutsTests.swift */; };
 		081B3278A8050015BC10DDEF /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2923F3D4DFF4D9FBDBF9790 /* ProfileView.swift */; };
 		08A6085FD3B53DC52BFA2F4D /* GeminiClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 969A3682A2C9753F57C08238 /* GeminiClientTests.swift */; };
 		08A635E2E66173A42D63CEEA /* BarlowCondensed-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 696076EF089475919CCBF9F2 /* BarlowCondensed-SemiBold.ttf */; };
@@ -34,6 +35,7 @@
 		3FEC5359569562EBACDE0BE5 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D38FF1B86B432466717FAADE /* PrivacyInfo.xcprivacy */; };
 		4576A6E90A088B0EF2D38CCE /* StabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40F7CDAFF908D0BDFF818E4 /* StabilityTests.swift */; };
 		4C473CE7574265B047BA0C53 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 180DA316F07D5763470FFC74 /* HistoryView.swift */; };
+		4F5455ED34401BF113BB1B92 /* HealthWorkouts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87C600378213F2271CD705DD /* HealthWorkouts.swift */; };
 		4FB215E244426BB20D24276A /* GitHubSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F2D03D9C91E568C8F16E21 /* GitHubSyncTests.swift */; };
 		52117873534E423B28660223 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 58427C02DEE6A795B79725A0 /* FirebaseFirestore */; };
 		58AEF45EB31ADB9CB20B99D2 /* SpaceGrotesk-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 2CDE3D0BD8ED1733CD5350E5 /* SpaceGrotesk-Regular.ttf */; };
@@ -191,6 +193,7 @@
 		6C62D9115D416D86EAE653A8 /* GeneratingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratingView.swift; sourceTree = "<group>"; };
 		6C8793CCF94729B7F6E2682D /* ProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressView.swift; sourceTree = "<group>"; };
 		6DD7A334FBF8AC3939CB6EA3 /* StreakMilestoneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreakMilestoneTests.swift; sourceTree = "<group>"; };
+		6F4791A4B09B0C3B428A707F /* HealthWorkoutsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthWorkoutsTests.swift; sourceTree = "<group>"; };
 		7722B7FB363CBE997AD0D121 /* WorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutView.swift; sourceTree = "<group>"; };
 		78637988DB1F3C7BF4A71B73 /* Prefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Prefs.swift; sourceTree = "<group>"; };
 		7A8E1F79407B95F9876CC298 /* GitHubSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubSync.swift; sourceTree = "<group>"; };
@@ -200,6 +203,7 @@
 		7F578B0AEDD93EB8E02DC983 /* Cloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
 		80D902733D0D54899A36B5F1 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		84E806C2F64C3D6D9DCC3E61 /* RecordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordsView.swift; sourceTree = "<group>"; };
+		87C600378213F2271CD705DD /* HealthWorkouts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthWorkouts.swift; sourceTree = "<group>"; };
 		8F2C6566AA7B7A8C38AD7B24 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		906D3AED6301858977344230 /* WatchSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSync.swift; sourceTree = "<group>"; };
 		913132323F7BE5CCECCBAE6B /* CoachWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachWatchApp.swift; sourceTree = "<group>"; };
@@ -404,6 +408,7 @@
 				7A8E1F79407B95F9876CC298 /* GitHubSync.swift */,
 				2D7E1AC721CC5FB0D6662CFD /* HealthIngest.swift */,
 				C4082505E7AA67B1465333C3 /* HealthKitSync.swift */,
+				87C600378213F2271CD705DD /* HealthWorkouts.swift */,
 				906D3AED6301858977344230 /* WatchSync.swift */,
 			);
 			path = Sync;
@@ -482,6 +487,7 @@
 				5BF2E87FA4AEF080FD68926E /* GeminiFallbackTests.swift */,
 				C0F2D03D9C91E568C8F16E21 /* GitHubSyncTests.swift */,
 				A4CA8DE6672468D3E7F5C97D /* HealthKitSyncTests.swift */,
+				6F4791A4B09B0C3B428A707F /* HealthWorkoutsTests.swift */,
 				CB9C1D4F979D40652BBF1211 /* HelpersTests.swift */,
 				F532E7DB967C7E61C02AEC8C /* LenientDecodingTests.swift */,
 				68A612C6954D37F738A8E482 /* ParityTests.swift */,
@@ -730,6 +736,7 @@
 				952B57626F88F9A754787BDD /* GeminiFallbackTests.swift in Sources */,
 				4FB215E244426BB20D24276A /* GitHubSyncTests.swift in Sources */,
 				CD8362533B0D8914F6B7CBEB /* HealthKitSyncTests.swift in Sources */,
+				028DA6281DEAF5DA6840ED64 /* HealthWorkoutsTests.swift in Sources */,
 				D793EEAFC8A8AE5BAB0E4EC4 /* HelpersTests.swift in Sources */,
 				31DFBD66C7E446FE6E214BB9 /* LenientDecodingTests.swift in Sources */,
 				8465E9E251A807A6868B66C7 /* ParityTests.swift in Sources */,
@@ -779,6 +786,7 @@
 				73BD3085981139320FB1E1AA /* HealthIngest.swift in Sources */,
 				6D2311C551B755FDF064AF32 /* HealthKitSync.swift in Sources */,
 				5F2B505F5F4C6323D31BFC6C /* HealthRow.swift in Sources */,
+				4F5455ED34401BF113BB1B92 /* HealthWorkouts.swift in Sources */,
 				843144A15F7F49B7DE3C3AEF /* Helpers.swift in Sources */,
 				091B71B0A3C9EAD19DAC8DEC /* HistoryDetailView.swift in Sources */,
 				4C473CE7574265B047BA0C53 /* HistoryView.swift in Sources */,

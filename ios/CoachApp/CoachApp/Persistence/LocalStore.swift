@@ -33,6 +33,42 @@ final class LocalStore {
         Cloud.shared.putSession(s)
     }
 
+    /// Many new sessions at once (Apple Health's history).
+    func add(sessions: [Session]) {
+        guard !sessions.isEmpty else { return }
+        let at = now
+        let stamped = sessions.map { s in var s = s; s.updatedAt = at; return s }
+        let ids = Set(stamped.map(\.id))
+        backup.sessions.removeAll { ids.contains($0.id) }
+        backup.sessions += stamped
+        Cloud.shared.putSessions(stamped)
+    }
+
+    /// Many past days at once: new days are added, and a day already here
+    /// only gets the numbers it was missing.
+    func fillHealth(_ rows: [HealthRow]) {
+        var index = Dictionary(backup.health.enumerated().map { ($1.date, $0) }, uniquingKeysWith: { a, _ in a })
+        var all = backup.health, changed: [HealthRow] = []
+        for r in rows {
+            if let i = index[r.date] {
+                var row = all[i]
+                for k in HealthRow.metricKeys where row[keyPath: k] == nil { row[keyPath: k] = r[keyPath: k] }
+                guard HealthRow.metricKeys.contains(where: { row[keyPath: $0] != all[i][keyPath: $0] }) else { continue }
+                all[i] = row
+                changed.append(row)
+            } else {
+                var row = r
+                row.receivedAt = row.receivedAt ?? now
+                index[r.date] = all.count
+                all.append(row)
+                changed.append(row)
+            }
+        }
+        guard !changed.isEmpty else { return }
+        backup.health = all.sorted { $0.date < $1.date }
+        Cloud.shared.putHealth(changed)
+    }
+
     /// Removes the session for real and records a permanent marker, so
     /// no device can bring it back (mirrors hardDeleteSession()).
     func hardDelete(sessionId: String) {
@@ -96,18 +132,18 @@ final class LocalStore {
     }
 
     func applyRemoteSessions(_ changes: [(String, JSONValue?)]) {
-        for (docId, value) in changes {
-            backup.sessions.removeAll { FirestoreCodec.docId($0.id) == docId }
-            if let value, let s = decode(Session.self, value) { backup.sessions.append(s) }
-        }
+        // (one pass over the list, not one per change: a first load can be thousands)
+        let ids = Set(changes.map(\.0))
+        var list = backup.sessions.filter { !ids.contains(FirestoreCodec.docId($0.id)) }
+        for (_, value) in changes { if let value, let s = decode(Session.self, value) { list.append(s) } }
+        backup.sessions = list
     }
 
     func applyRemoteHealth(_ changes: [(String, JSONValue?)]) {
-        for (docId, value) in changes {
-            backup.health.removeAll { FirestoreCodec.docId($0.date) == docId }
-            if let value, let h = decode(HealthRow.self, value) { backup.health.append(h) }
-        }
-        backup.health.sort { $0.date < $1.date }
+        let ids = Set(changes.map(\.0))
+        var list = backup.health.filter { !ids.contains(FirestoreCodec.docId($0.date)) }
+        for (_, value) in changes { if let value, let h = decode(HealthRow.self, value) { list.append(h) } }
+        backup.health = list.sorted { $0.date < $1.date }
     }
 
     func applyRemoteDeletedIds(_ changes: [(String, JSONValue?)]) {

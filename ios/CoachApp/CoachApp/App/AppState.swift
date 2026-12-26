@@ -270,6 +270,7 @@ final class AppState {
         HealthIngest.reparseRows() // parser upgrades backfill old rows
         Task {
             await HealthKitSync.shared.sync() // today + any missing days of the last week
+            await HealthWorkouts.shared.sync() // workouts, both ways
             await runSync()
         }
         // and every 5 minutes while the app stays open (throttled like a foreground return)
@@ -437,6 +438,7 @@ final class AppState {
         guard Date().timeIntervalSince(lastSyncAt) >= 20 else { return }
         Task {
             await HealthKitSync.shared.sync() // Apple Health → today's row (no-op until connected)
+            await HealthWorkouts.shared.sync()
             await runSync()
         }
     }
@@ -906,7 +908,9 @@ final class AppState {
     func clearHistory() async {
         history = []
         persistToday(nil)
+        let ids = LocalStore.shared.backup.sessions.map(\.id)
         LocalStore.shared.clearSessions()
+        Task { await HealthWorkouts.shared.removeCopies(of: ids) }
         LocalStore.shared.logEvent(type: "history_cleared", data: [:])
         // back up now so the GitHub copy matches right away
         await runSync(replaceRemote: true)
@@ -917,6 +921,7 @@ final class AppState {
         history.removeAll { $0.id == s.id }
         if todayPlan?.id == s.id { persistToday(nil) }
         LocalStore.shared.logEvent(type: "session_deleted", data: ["id": .string(s.id)])
+        Task { await HealthWorkouts.shared.removeCopies(of: [s.id]) }
         await runSync()
     }
 

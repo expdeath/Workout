@@ -421,16 +421,28 @@ struct SettingsView: View {
             if !HealthKitSync.isAvailable {
                 Text("Apple Health isn't available on this device.").font(Theme.body(13)).foregroundStyle(Theme.muted)
             } else {
-                Text(HealthKitSync.requested
-                     ? "Reads HRV, resting HR, sleep and more each time the app opens. Change access in iPhone Settings → Health."
-                     : WatchSync.shipping ? "COACH reads your Watch's day, and saves only workouts you record with the COACH Watch app." : "COACH reads your Watch's day from Apple Health.")
-                    .font(Theme.body(13)).foregroundStyle(Theme.muted)
-                Button(healthBusy ? "Reading Apple Health…" : (HealthKitSync.requested ? "Read Apple Health now" : "Connect Apple Health")) {
+                let on = HealthWorkouts.shared.isOn
+                HStack(spacing: 8) {
+                    healthTile("arrow.down.heart.fill", on ? HealthWorkouts.shared.last.map { "\($0.imported)" } : nil, "From Health")
+                    healthTile("arrow.up.heart.fill", on ? HealthWorkouts.shared.last.map { "\($0.exported)" } : nil, "In Health")
+                    healthTile("calendar", on ? HealthWorkouts.shared.last.map { "\($0.days)" } : nil, "Days")
+                }
+                HStack(spacing: 4) {
+                    Text(on ? "Syncs each time you open COACH" : "All your workouts and health data").font(Theme.body(13.5)).foregroundStyle(Theme.muted)
+                    InfoButton(text: "In: workouts from your Watch and other apps, and every day's sleep, HRV, steps, weight and more. They count toward your week and streak, and sync to your COACH account.\n\nOut: workouts you finish in COACH. Calories COACH only estimates are left out of Health.\n\nThe same workout is never added twice, and one you delete in COACH stays deleted. Change access in iPhone Settings → Health.", label: "What syncs?")
+                }
+                if on, let from = HealthWorkouts.shared.last?.from {
+                    Text("Only since \(Helpers.fmtDate(from)). For all years: iPhone Settings → Health → Data Access & Devices → COACH → All Recorded Data, then sync again.")
+                        .font(Theme.body(13.5)).foregroundStyle(Theme.amber)
+                } else if !on, #available(iOS 27.0, *) {
+                    Text("Pick **Select All**, then **All Recorded Data**").font(Theme.body(13.5)).foregroundStyle(Theme.amber)
+                }
+                Button(healthBusy || HealthWorkouts.shared.busy ? "Syncing…" : (on ? "Sync everything again" : "Sync with Apple Health")) {
                     Task { await connectHealth() }
                 }
                 .buttonStyle(BigButtonStyle())
-                .disabled(healthBusy)
-                if !healthMsg.isEmpty { Text(healthMsg).font(Theme.body(13.5)).foregroundStyle(Theme.amber) }
+                .disabled(healthBusy || HealthWorkouts.shared.busy)
+                if !healthMsg.isEmpty { Text(healthMsg).font(Theme.body(13.5)).foregroundStyle(healthMsg.hasPrefix("✓") ? Theme.green : Theme.amber) }
             }
             // COACH on the Watch: log sets, rest and finish from the wrist
             if WatchSync.shipping {
@@ -443,13 +455,29 @@ struct SettingsView: View {
         }
     }
 
+    private func healthTile(_ icon: String, _ value: String?, _ word: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 22, weight: .medium)).foregroundStyle(value == nil ? Theme.dim : Theme.green).frame(height: 26)
+            Text(value ?? "–").font(Theme.head(20, weight: .bold))
+            Caption(word)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 12)
+        .background(Theme.bgPill).clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(word): \(value ?? "not synced yet")")
+    }
+
     private func connectHealth() async {
         healthBusy = true
         healthMsg = ""
         do {
             try await HealthKitSync.shared.requestAccess()
-            let n = await HealthKitSync.shared.sync()
-            healthMsg = n > 0 ? "✓ Read \(n) day\(n == 1 ? "" : "s") from Apple Health." : "Nothing new in Apple Health — if that's unexpected, check iPhone Settings → Health → Data Access & Devices → COACH."
+            #if DEBUG
+            if HealthWorkouts.debugSeeding { await HealthWorkouts.shared.debugSeed() }
+            #endif
+            HealthWorkouts.shared.isOn = true
+            await HealthKitSync.shared.sync()
+            let r = await HealthWorkouts.shared.syncAll()
+            healthMsg = r == .init() ? "Nothing found. If that's unexpected, check iPhone Settings → Health → Data Access & Devices → COACH." : "✓ Synced" + (r.leftOut.map { " · \($0) of the oldest workouts left out" } ?? "")
         } catch {
             healthMsg = "Couldn't open Apple Health: \(error.localizedDescription)"
         }

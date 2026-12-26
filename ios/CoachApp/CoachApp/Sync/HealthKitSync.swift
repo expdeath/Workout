@@ -33,7 +33,7 @@ final class HealthKitSync {
     ]
 
     private var readTypes: Set<HKObjectType> {
-        var s = Set<HKObjectType>(Self.quantityIds.compactMap { HKQuantityType.quantityType(forIdentifier: $0) })
+        var s = HealthWorkouts.readTypes.union(Self.quantityIds.compactMap { HKQuantityType.quantityType(forIdentifier: $0) })
         if let sleep = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis) { s.insert(sleep) }
         return s
     }
@@ -42,7 +42,11 @@ final class HealthKitSync {
     /// unless new types were added).
     func requestAccess() async throws {
         guard Self.isAvailable else { return }
-        try await store.requestAuthorization(toShare: [], read: readTypes)
+        var share: Set<HKSampleType> = [.workoutType()]
+        #if DEBUG
+        if HealthWorkouts.debugSeeding { share.formUnion([HKQuantityType(.stepCount), HKCategoryType(.sleepAnalysis)]) }
+        #endif
+        try await store.requestAuthorization(toShare: share, read: readTypes)
         Self.requested = true
     }
 
@@ -82,6 +86,79 @@ final class HealthKitSync {
         if reread && days >= 7 { Defaults.set(Self.readVersion, for: "healthkit-read-version") }
         if written > 0 { LocalStore.shared.logEvent(type: "healthkit_synced", data: ["days": .number(Double(written))]) }
         return written
+    }
+
+    // MARK: - All of it
+
+    /// Every past day Health has, oldest first — one query per metric with
+    /// a bucket per day, instead of a dozen queries per day.
+    func readHistory() async -> [HealthRow] {
+        guard Self.isAvailable else { return [] }
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        var rows: [String: HealthRow] = [:]
+        func put(_ values: [String: Double], _ key: WritableKeyPath<HealthRow, Double?>, _ map: (Double) -> Double = { $0 }) {
+            for (d, v) in values { rows[d, default: HealthRow(date: d)][keyPath: key] = (map(v) * 100).rounded() / 100 }
+        }
+        put(await daily(.heartRateVariabilitySDNN, .discreteAverage, .secondUnit(with: .milli)), \.hrv)
+        put(await daily(.restingHeartRate, .discreteAverage, bpm), \.rhr)
+        put(await daily(.stepCount, .cumulativeSum, .count()), \.steps) { $0.rounded() }
+        put(await daily(.activeEnergyBurned, .cumulativeSum, .kilocalorie()), \.kcal) { $0.rounded() }
+        put(await daily(.appleExerciseTime, .cumulativeSum, .minute()), \.exerciseMin) { $0.rounded() }
+        put(await daily(.distanceWalkingRunning, .cumulativeSum, .meterUnit(with: .kilo)), \.distKm)
+        put(await daily(.respiratoryRate, .discreteAverage, bpm), \.respRate)
+        put(await daily(.oxygenSaturation, .discreteAverage, .percent()), \.spo2) { $0 * 100 }
+        put(await daily(.vo2Max, .discreteAverage, HKUnit(from: "ml/kg*min")), \.vo2max)
+        put(await daily(.bodyMass, .discreteAverage, .gramUnit(with: .kilo)), \.weightKg)
+        put(await daily(.appleSleepingWristTemperature, .discreteAverage, .degreeCelsius(), night: true), \.wristC)
+        put(await sleepByNight(), \.sleepH)
+        return rows.values.sorted { $0.date < $1.date }
+    }
+
+    /// iso day → value. `night`: 18:00 to 18:00, named by the day it ends on.
+    private func daily(_ id: HKQuantityTypeIdentifier, _ opt: HKStatisticsOptions, _ unit: HKUnit, night: Bool = false) async -> [String: Double] {
+        let cal = Calendar.current
+        let midnight = cal.startOfDay(for: Date())
+        let anchor = night ? cal.date(byAdding: .hour, value: -6, to: midnight)! : midnight
+        return await withCheckedContinuation { cont in
+            let q = HKStatisticsCollectionQuery(quantityType: HKQuantityType(id), quantitySamplePredicate: nil, options: opt,
+                                                anchorDate: anchor, intervalComponents: DateComponents(day: 1))
+            q.initialResultsHandler = { _, result, _ in
+                var out: [String: Double] = [:]
+                for s in result?.statistics() ?? [] {
+                    guard let v = (opt.contains(.cumulativeSum) ? s.sumQuantity() : s.averageQuantity())?.doubleValue(for: unit) else { continue }
+                    // (mid-bucket, so a clock change can't land it on the wrong day)
+                    out[Helpers.isoDay.string(from: s.startDate.addingTimeInterval(12 * 3600))] = v
+                }
+                cont.resume(returning: out)
+            }
+            store.execute(q)
+        }
+    }
+
+    private func sleepByNight() async -> [String: Double] {
+        let asleep = Set(HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue))
+        let intervals: [DateInterval] = await withCheckedContinuation { cont in
+            store.execute(HKSampleQuery(sampleType: HKCategoryType(.sleepAnalysis), predicate: nil, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
+                cont.resume(returning: (samples as? [HKCategorySample] ?? []).compactMap {
+                    asleep.contains($0.value) && $0.startDate < $0.endDate ? DateInterval(start: $0.startDate, end: $0.endDate) : nil
+                })
+            })
+        }
+        return Self.nights(intervals)
+    }
+
+    /// Asleep intervals → hours per night (18:00 the evening before → 14:00).
+    static func nights(_ intervals: [DateInterval]) -> [String: Double] {
+        let cal = Calendar.current
+        var byDay: [Date: [DateInterval]] = [:]
+        for iv in intervals {
+            let day = cal.startOfDay(for: cal.date(byAdding: .hour, value: 6, to: iv.start)!)
+            let from = max(iv.start, cal.date(byAdding: .hour, value: -6, to: day)!), to = min(iv.end, cal.date(byAdding: .hour, value: 14, to: day)!)
+            if from < to { byDay[day, default: []].append(DateInterval(start: from, end: to)) }
+        }
+        var out: [String: Double] = [:]
+        for (d, list) in byDay { out[Helpers.isoDay.string(from: d)] = mergedDuration(list) / 3600 }
+        return out
     }
 
     // MARK: - One day

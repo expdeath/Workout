@@ -18,6 +18,7 @@ enum Calories {
 
     /// Estimated calories burned for one session.
     static func estimate(_ s: Session, bodyKg: Double = defaultBodyKg) -> Int {
+        if let measured = s.kcal { return measured }
         let type = s.plan.sessionType
         guard !type.isEmpty, type != "Rest Day" else { return 0 }
         let met = metBySessionType[type] ?? defaultMet

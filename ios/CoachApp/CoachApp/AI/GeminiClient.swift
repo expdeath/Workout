@@ -272,7 +272,7 @@ enum Gemini {
 
     static func buildUserMessage(_ checkin: Checkin, _ history: [Session], _ healthLog: [HealthRow] = [], template: SavedWorkout? = nil) -> String {
         let settings = LocalStore.shared.backup.aiSettings
-        let recent = Array(history.suffix(6))
+        let recent = Array(history.forCoach.suffix(6))
         let histText = recent.isEmpty
             ? "No logged sessions yet in this app. Treat as a fresh start — use the base workout database, moderate volume, and ask nothing (choose sensibly)."
             : recent.map(sessionLogLine).joined(separator: "\n")
@@ -561,7 +561,7 @@ enum Gemini {
 
     static func askCoach(messages: [ChatMessage], history: [Session] = [], todayPlan: Session? = nil, healthLog: [HealthRow] = [], focusSession: Session? = nil) async throws -> String {
         guard Cloud.shared.aiReady else { throw GeminiError.noApiKey }
-        let recent = history.suffix(3).map { h -> String in
+        let recent = history.forCoach.suffix(3).map { h -> String in
             "\(h.date) \(h.plan.sessionType) RPE \(h.fin.map { String($0.rpe) } ?? "?")\(h.fin?.pain.isEmpty == false ? " pain: \(h.fin!.pain)" : "")"
         }.joined(separator: "; ")
         let plan = todayPlan.map { t -> String in
@@ -651,7 +651,7 @@ enum Gemini {
         }
         if let fatigue = Stats.fatigueSignal(history) { recovery.append(fatigue) }
 
-        let recent = history.suffix(3).map { "\($0.date) \($0.plan.sessionType) RPE \($0.fin.map { String($0.rpe) } ?? "?")" }.joined(separator: "; ")
+        let recent = history.forCoach.suffix(3).map { "\($0.date) \($0.plan.sessionType) RPE \($0.fin.map { String($0.rpe) } ?? "?")" }.joined(separator: "; ")
         let equipment = LocalStore.shared.backup.aiSettings.equipment.trimmingCharacters(in: .whitespacesAndNewlines)
 
         var userMsg = "The athlete is mid-session TODAY and feels strong — they tapped \"make it harder\" and want to extend this workout.\n\n"
@@ -725,7 +725,7 @@ enum Gemini {
             let done = (i < session.log.count ? session.log[i] : []).filter { $0.isLogged }.map(\.formatted).joined(separator: ", ")
             return "\(ex.name) [\(done.isEmpty ? "skipped" : done)]"
         }.joined(separator: "; ")
-        let prev = history.suffix(3).map { "\($0.date) \($0.plan.sessionType) RPE \($0.fin.map { String($0.rpe) } ?? "?")" }.joined(separator: "; ")
+        let prev = history.forCoach.suffix(3).map { "\($0.date) \($0.plan.sessionType) RPE \($0.fin.map { String($0.rpe) } ?? "?")" }.joined(separator: "; ")
 
         let msg = """
         The athlete just finished today's session. Give a debrief: EXACTLY 2 short sentences — one on what went well, one on what you'll adjust next time. Plain text, no markdown, max 45 words total. Direct, no hype.

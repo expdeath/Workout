@@ -32,7 +32,9 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>COACH reads your Watch data (HRV, resting heart rate, sleep, steps, VO₂max, workouts' energy) to judge recovery and plan each session.</string>
+	<string>COACH reads your workouts and daily numbers (HRV, resting heart rate, sleep, steps, VO₂max, weight, energy) to fill your log, judge recovery and plan each session.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>COACH saves the workouts you finish to Apple Health, so they show up with your other training.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>BarlowCondensed-Bold.ttf</string>

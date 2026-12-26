@@ -427,6 +427,30 @@ final class Cloud {
         }
     }
 
+    /// Many at once. Small batches: the rules look up each session's
+    /// deletion marker, and one batch may do 20 lookups.
+    func putSessions(_ list: [Session]) {
+        guard active else { return }
+        for start in stride(from: 0, to: list.count, by: 15) {
+            let batch = db.batch()
+            for s in list[start..<min(start + 15, list.count)] {
+                if let data = try? FirestoreCodec.document(s) { batch.setData(data, forDocument: db.document(path("sessions", FirestoreCodec.docId(s.id)))) }
+            }
+            batch.commit(completion: logged("sessions"))
+        }
+    }
+
+    func putHealth(_ rows: [HealthRow]) {
+        guard active else { return }
+        for start in stride(from: 0, to: rows.count, by: 200) {
+            let batch = db.batch()
+            for r in rows[start..<min(start + 200, rows.count)] {
+                if let data = try? FirestoreCodec.document(r) { batch.setData(data, forDocument: db.document(path("health", FirestoreCodec.docId(r.date)))) }
+            }
+            batch.commit(completion: logged("health days"))
+        }
+    }
+
     func putHealth(_ row: HealthRow) {
         guard active, let data = try? FirestoreCodec.document(row) else { return }
         let ref = db.document(path("health", FirestoreCodec.docId(row.date)))

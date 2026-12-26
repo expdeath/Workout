@@ -107,6 +107,15 @@ enum DebugSeed {
         // today's Watch row → check-in shows "Watch data loaded" with details open
         LocalStore.shared.mergeHealth(HealthRow(date: Helpers.todayStr(), hrv: 52, rhr: 57, raw: "Sleep 7h10m · HRV 52 · RHR 57 · Steps 8400"))
         if ProcessInfo.processInfo.environment["COACH_DEBUG_RICH"] == "1" { seedRich() }
+        // years of workouts from Apple Health, to see that the app stays quick
+        if let n = ProcessInfo.processInfo.environment["COACH_DEBUG_IMPORTED"].flatMap(Int.init) {
+            for d in 1...max(n, 1) {
+                let start = (Helpers.noonDate(Helpers.daysAgoStr(d)) ?? Date()).addingTimeInterval(-5 * 3600)
+                let k: (type: String, name: String) = d % 3 == 0 ? ("Run", "Running") : d % 3 == 1 ? ("Walk", "Walking (cardio)") : ("Strength", "Strength training")
+                LocalStore.shared.seed(session: WorkoutMatch.session(.init(start: start, end: start.addingTimeInterval(1900), minutes: 31, type: k.type, name: k.name,
+                                                                           km: k.type == "Strength" ? nil : 4.2, kcal: 310, heartRate: 128, source: "Apple Watch")))
+            }
+        }
     }
 
     /// `COACH_DEBUG_RICH=1`: eight weeks of push/pull/legs + walks with

@@ -28,6 +28,15 @@ struct Session: RawPreserving, Equatable, Identifiable {
     var deleted: Bool = false
     /// Set on sessions added after the fact (src/screens/AddPast.jsx).
     var backfilled: Bool? = nil
+    /// "health": it came from Apple Health (HealthWorkouts); `originName`
+    /// is the app or device that recorded it.
+    var origin: String? = nil
+    var originName: String? = nil
+    /// Measured by a Watch, not estimated.
+    var kcal: Int? = nil
+    var avgHr: Int? = nil
+    static let fromHealth = "health"
+    var isFromHealth: Bool { origin == Self.fromHealth }
     /// The JSON this session was decoded from — see RawPreserving.swift.
     var source: RawSource? = nil
 
@@ -40,7 +49,7 @@ struct Session: RawPreserving, Equatable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, date, startedAt, checkin, plan, log, finished, fin, durationMin, prs, debrief, updatedAt, deleted, backfilled
+        case id, date, startedAt, checkin, plan, log, finished, fin, durationMin, prs, debrief, updatedAt, deleted, backfilled, origin, originName, kcal, avgHr
     }
 
     init(id: String, date: String, startedAt: Double, checkin: Checkin?, plan: Plan, log: [[SetLog]], finished: Bool = false, fin: FinishInfo? = nil, durationMin: Int? = nil, prs: [PRRecord]? = nil, debrief: String? = nil, updatedAt: Double = 0, deleted: Bool = false, backfilled: Bool? = nil) {
@@ -74,6 +83,8 @@ struct Session: RawPreserving, Equatable, Identifiable {
         updatedAt = c.lenientDouble(.updatedAt) ?? 0
         deleted = c.lenientBool(.deleted) ?? false
         backfilled = c.lenientBool(.backfilled)
+        origin = c.lenientString(.origin); originName = c.lenientString(.originName)
+        kcal = c.lenientInt(.kcal); avgHr = c.lenientInt(.avgHr)
         try rememberSource(from: decoder)
     }
 
@@ -94,7 +105,17 @@ struct Session: RawPreserving, Equatable, Identifiable {
         // the legacy tombstone flag is only ever written when set
         if deleted { try c.encode(deleted, forKey: .deleted) }
         try c.encodeIfPresent(backfilled, forKey: .backfilled)
+        try c.encodeIfPresent(origin, forKey: .origin)
+        try c.encodeIfPresent(originName, forKey: .originName)
+        try c.encodeIfPresent(kcal, forKey: .kcal)
+        try c.encodeIfPresent(avgHr, forKey: .avgHr)
     }
 
     func encode(to encoder: Encoder) throws { try encodePreserving(to: encoder) }
+}
+
+extension Array where Element == Session {
+    /// What the coach reads as "recent sessions": without the walks a
+    /// Watch records by itself, which would push the training out.
+    var forCoach: [Session] { filter { !($0.isFromHealth && $0.plan.sessionType == "Walk") } }
 }
