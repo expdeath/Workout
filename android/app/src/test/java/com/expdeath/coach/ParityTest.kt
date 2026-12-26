@@ -1,11 +1,15 @@
 package com.expdeath.coach
 
+import com.expdeath.coach.models.FinishInfo
 import com.expdeath.coach.models.HealthRow
 import com.expdeath.coach.models.JSONValue
 import com.expdeath.coach.models.Plan
 import com.expdeath.coach.models.SavedWorkout
+import com.expdeath.coach.models.Session
+import com.expdeath.coach.models.SetLog
 import com.expdeath.coach.models.Workouts
 import com.expdeath.coach.persistence.LocalStore
+import com.expdeath.coach.stats.Dashboard
 import com.expdeath.coach.stats.Helpers
 import com.expdeath.coach.sync.Cloud
 import com.expdeath.coach.sync.HealthIngest
@@ -66,6 +70,27 @@ class ParityTest {
         // and it round-trips through the stored session JSON
         assertEquals(p.fromWorkout, Plan.fromJson(p.toJson())!!.fromWorkout)
         assertNull(Plan.fromJson(Plan(sessionType = "Push").toJson())!!.fromWorkout)
+    }
+
+    /** Today's card after the workout: what you did, never what was planned. */
+    @Test fun aFinishedWorkoutShowsWhatWasDone() {
+        val push = Plan(sessionType = "Push", estTimeMin = 55, exercises = listOf(
+            Plan.Exercise(name = "Bench Press", sets = 2, reps = "8", rpe = "8", suggestedWeight = "60kg"),
+            Plan.Exercise(name = "Lateral Raise", sets = 3, reps = "15", suggestedWeight = "10kg")))
+        val s = Session("t1", "2026-01-08", 0.0, null, push,
+            listOf(listOf(SetLog(weight = "60", reps = "8", done = true), SetLog(weight = "62.5", reps = "8", done = true)), listOf(SetLog(), SetLog(), SetLog())),
+            finished = true, fin = FinishInfo(rpe = 9))
+        assertEquals("too short to time: no minutes rather than the plan's 55", Dashboard.Done(0.0, 0.0, 980, 9), Dashboard.done(s))
+        assertEquals(41.0, Dashboard.done(s.copy(durationMin = 41)).min, 0.0)
+        assertEquals("the picture leaves out the raises you skipped", listOf("Bench Press"), Dashboard.trained(s))
+        assertEquals("still going: the whole plan", listOf("Bench Press", "Lateral Raise"), Dashboard.trained(s.copy(finished = false)))
+        assertEquals("nothing ticked: what it was meant to be", listOf("Bench Press", "Lateral Raise"), Dashboard.trained(s.copy(log = emptyList())))
+        val run = Session("t2", "2026-01-08", 0.0, null, Plan(sessionType = "Cardio", estTimeMin = 30, exercises = listOf(Plan.Exercise(name = "Easy Run", sets = 1, reps = "30 min"))),
+            listOf(listOf(SetLog(done = true, time = "31", dist = "4.2"))), finished = true, fin = FinishInfo(rpe = 5), durationMin = 34)
+        assertEquals("a run: the time and distance you logged", Dashboard.Done(31.0, 4.2, 0, 5), Dashboard.done(run))
+        val withCore = run.copy(plan = run.plan.copy(exercises = run.plan.exercises + Plan.Exercise(name = "Plank", sets = 1, reps = "45s")), log = run.log + listOf(listOf(SetLog(done = true))))
+        assertEquals("with core work after it: start to finish, and still the distance", Dashboard.Done(34.0, 4.2, 0, 5), Dashboard.done(withCore))
+        assertEquals(31.0, Dashboard.done(withCore.copy(durationMin = null)).min, 0.0)
     }
 
     @Test fun emptyWorkoutStillEstimatesThirtyMinutes() =

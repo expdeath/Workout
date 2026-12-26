@@ -305,10 +305,11 @@ fun RoundIconButton(icon: String, label: String, size: Dp = 46.dp, color: Color 
 @Composable
 fun WorkoutCard(
     name: String,
-    /** names, for the picture */
+    /** names, for the picture (with a `sessionType`, a run shows a runner) */
     exercises: List<String>,
     list: List<SavedWorkout.Exercise> = emptyList(),
     color: Color = Theme.amber,
+    sessionType: String? = null,
     badges: @Composable () -> Unit = {},
     corner: @Composable () -> Unit = {},
     actions: @Composable () -> Unit = {},
@@ -316,7 +317,7 @@ fun WorkoutCard(
     var open by remember(name) { mutableStateOf(false) }
     CoachCard(Modifier.animateContentSize(), padding = 14.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            WorksPair(exercises, 136.dp, color)
+            if (sessionType != null) SessionPicture(exercises, sessionType, 136.dp, color) else WorksPair(exercises, 136.dp, color)
             Column(Modifier.weight(1f).heightIn(min = 136.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
                     Title(name, 24f, modifier = Modifier.weight(1f).padding(top = 4.dp))

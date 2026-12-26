@@ -152,6 +152,27 @@ object Dashboard {
     /** "24kg" → 24 */
     private fun firstNumber(s: String): Double? = Stats.firstMatch("""(\d+(?:\.\d+)?)""", s)?.safe(1)?.let { parseDouble(it) }
 
+    data class Done(val min: Double, val km: Double, val kg: Int, val rpe: Int)
+
+    /** What a finished session really was: minutes, distance, weight lifted
+     *  and your own effort rating (0 = not known). */
+    fun done(s: Session): Done {
+        val sets = s.log.flatten().filter { it.isLogged }
+        val logged = sets.mapNotNull { parseDouble(it.time) }.sum()
+        // a run counts the time you logged; anything else, start to finish
+        val cardio = s.plan.exercises.isNotEmpty() && s.plan.exercises.all { Stats.logMode(it.name, s.plan.sessionType) == "cardio" }
+        val timed = (s.durationMin ?: 0).toDouble()
+        return Done(if (cardio && logged > 0 || timed == 0.0) logged else timed, sets.mapNotNull { parseDouble(it.dist) }.sum(), Stats.sessionVolume(s), s.fin?.rpe ?: 0)
+    }
+
+    /** What a session trained: once it's finished, only the exercises you
+     *  logged (all of them when nothing was ticked); before that, the whole plan. */
+    fun trained(s: Session): List<String> {
+        val all = s.plan.exercises.map { it.name }
+        val did = all.filterIndexed { i, _ -> s.finished && s.log.getOrNull(i)?.any { it.isLogged } == true }
+        return did.ifEmpty { all }
+    }
+
     /** Mean of the plan's RPE targets ("7-8" → 7.5). */
     fun averageRPE(plan: Plan): Double? {
         val vals = plan.exercises.mapNotNull { ex ->

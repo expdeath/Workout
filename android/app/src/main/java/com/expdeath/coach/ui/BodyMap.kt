@@ -44,9 +44,9 @@ fun WorksPair(exercises: List<String>, height: Dp = 120.dp, color: Color = Theme
 
 /** What a session works — or, when it isn't about muscles, what it was. */
 @Composable
-fun SessionPicture(exercises: List<String>, sessionType: String, height: Dp) {
-    if (exercises.isNotEmpty() && MuscleMap.ofSession(exercises).main.isEmpty()) ExercisePicture(exercises.first(), sessionType, height * 0.75f)
-    else WorksPair(exercises, height)
+fun SessionPicture(exercises: List<String>, sessionType: String, height: Dp, color: Color = Theme.amber) {
+    if (exercises.isNotEmpty() && MuscleMap.ofSession(exercises).main.isEmpty()) ExercisePicture(exercises.first(), sessionType, height * 0.75f, done = color == Theme.green)
+    else WorksPair(exercises, height, color)
 }
 
 /** "chest, shoulders and triceps" */

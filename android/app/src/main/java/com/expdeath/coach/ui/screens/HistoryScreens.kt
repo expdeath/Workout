@@ -268,7 +268,7 @@ private fun SessionCard(h: Session, open: Boolean, onToggle: () -> Unit, onOpen:
     val sets = h.log.sumOf { r -> r.count { it.isLogged } }
     CoachCard(Modifier.tap(onOpen).animateContentSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SessionPicture(h.plan.exercises.map { it.name }, h.plan.sessionType, 62.dp)
+            SessionPicture(Dashboard.trained(h), h.plan.sessionType, 62.dp)
             HGap(12.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 T(h.plan.sessionType, Theme.body(17f, FontWeight.Bold), maxLines = 1)
@@ -432,7 +432,7 @@ fun HistoryDetailScreen(app: AppState) {
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ScreenHeader(s.plan.sessionType, onBack = { app.screen = Screen.History })
             Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                SessionPicture(s.plan.exercises.map { it.name }, s.plan.sessionType, 128.dp)
+                SessionPicture(Dashboard.trained(s), s.plan.sessionType, 128.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     IconStat("calendar", Helpers.fmtDate(s.date), "Date", size = 15f)
                     s.durationMin?.let { IconStat("clock", "$it min", "Time", size = 15f) }

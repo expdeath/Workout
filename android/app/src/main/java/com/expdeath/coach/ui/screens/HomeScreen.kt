@@ -84,6 +84,8 @@ import com.expdeath.coach.ui.TabHeader
 import com.expdeath.coach.ui.Theme
 import com.expdeath.coach.ui.WorkoutCard
 import com.expdeath.coach.ui.activityIcon
+import com.expdeath.coach.ui.effortMood
+import com.expdeath.coach.ui.moodColor
 import com.expdeath.coach.ui.panel
 import com.expdeath.coach.ui.sf
 import com.expdeath.coach.ui.tap
@@ -265,15 +267,24 @@ private fun PlanCard(app: AppState, t: Session, library: @Composable () -> Unit)
     val p = t.plan
     val total = t.log.sumOf { it.size }
     val done = t.log.sumOf { r -> r.count { it.done } }
-    val load = Dashboard.projectedLoad(p, app.history)
     val open = { app.screen = Screen.Workout }
     Box(Modifier.tap { if (!t.finished) open() }) {
         WorkoutCard(
-            p.title.ifEmpty { p.sessionType }, p.exercises.map { it.name }, color = if (t.finished) Theme.green else Theme.amber,
+            p.title.ifEmpty { p.sessionType }, Dashboard.trained(t), color = if (t.finished) Theme.green else Theme.amber, sessionType = p.sessionType,
             badges = {
-                if (p.estTimeMin > 0) IconStat("clock", "${p.estTimeMin}", "Minutes", "min")
-                if (load > 0) IconStat(Pic.VOLUME, "${kgShort(load)} kg", "Target load", "load")
-                Dashboard.averageRPE(p)?.let { IconStat(Pic.EFFORT, Helpers.fmtKg(it), "RPE", "effort") }
+                if (t.finished) {
+                    // what you really did, not what was planned
+                    val d = Dashboard.done(t)
+                    if (d.min > 0) IconStat("clock", Helpers.fmtKg(d.min), "Minutes", "min")
+                    if (d.km > 0) IconStat("route", Helpers.fmtKg(d.km), "Distance", "km")
+                    if (d.kg > 0) IconStat(Pic.VOLUME, "${kgShort(d.kg)} kg", "Lifted", "lifted")
+                    if (d.rpe > 0) IconStat(Pic.EFFORT, "${d.rpe}", "RPE", "effort", moodColor(effortMood(d.rpe)))
+                } else {
+                    val load = Dashboard.projectedLoad(p, app.history)
+                    if (p.estTimeMin > 0) IconStat("clock", "${p.estTimeMin}", "Minutes", "min")
+                    if (load > 0) IconStat(Pic.VOLUME, "${kgShort(load)} kg", "Target load", "load")
+                    Dashboard.averageRPE(p)?.let { IconStat(Pic.EFFORT, Helpers.fmtKg(it), "RPE", "effort") }
+                }
             },
             corner = library,
         ) {
@@ -307,7 +318,7 @@ private fun WeekStrip(app: AppState) {
 @Composable
 private fun RowScope.WeekDay(app: AppState, date: LocalDate, isToday: Boolean, trained: List<Session>, planned: List<SavedWorkout>) {
     val done = trained.isNotEmpty()
-    val names = if (done) trained.flatMap { s -> s.plan.exercises.map { it.name } } else planned.flatMap { w -> w.exercises.map { it.name } }
+    val names = if (done) trained.flatMap { Dashboard.trained(it) } else planned.flatMap { w -> w.exercises.map { it.name } }
     val color = if (done) Theme.green else Theme.amber
     val what = if (done) "trained " + trained.joinToString(", ") { it.plan.sessionType } else if (planned.isEmpty()) "nothing planned" else "planned " + planned.joinToString(", ") { it.name }
     Column(
