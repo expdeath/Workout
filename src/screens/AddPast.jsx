@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import Header from '../components/Header';
 import Seg from '../components/Seg';
+import Icon from '../components/Icon';
+import { EffortSlider } from '../components/Pictures';
+import { ExercisePicture } from '../components/BodyMap';
 import {
   todayStr,
   daysAgoStr,
@@ -190,14 +193,18 @@ export default function AddPast({ history, onCancel, onSave }) {
         const mode = logMode(ex.name, sessionType);
         return (
           <div key={exI} className="ex-card">
+            <div className="ex-cell">
+            <ExercisePicture name={ex.name} sessionType={sessionType} size={46} />
             <input
               className="input"
               style={{ marginTop: 0 }}
+              aria-label="Exercise"
               list="past-exercise-names"
               placeholder="Exercise"
               value={ex.name}
               onChange={(e) => patchEx(exI, { name: e.target.value })}
             />
+            </div>
             {ex.sets.map((s, setI) => (
               <div key={setI} className="set-row">
                 <span className="set-x" style={{ width: 20 }}>{setI + 1}</span>
@@ -283,11 +290,8 @@ export default function AddPast({ history, onCancel, onSave }) {
         );
       })}
 
-      <button
-        className="more-toggle"
-        onClick={() => setExercises((xs) => [...xs, emptyExercise()])}
-      >
-        <span>+ Add exercise</span>
+      <button className="more-btn" style={{ marginTop: 8, fontWeight: 600, fontSize: 15 }} onClick={() => setExercises((xs) => [...xs, emptyExercise()])}>
+        <Icon name="plus" size={20} /> Add exercise
       </button>
 
       <div className="q-label">Duration</div>
@@ -302,19 +306,9 @@ export default function AddPast({ history, onCancel, onSave }) {
         <span className="set-x">min</span>
       </div>
 
-      <div className="q-label q-label--row">
-        <span>Effort (RPE)</span>
-        <span className="q-label__value">{rpe}/10</span>
+      <div style={{ marginTop: 20 }}>
+        <EffortSlider rpe={rpe} onChange={setRpe} />
       </div>
-      <input
-        type="range"
-        className="slider"
-        min="1"
-        max="10"
-        step="1"
-        value={rpe}
-        onChange={(e) => setRpe(Number(e.target.value))}
-      />
       <input
         className="input"
         placeholder="Notes"

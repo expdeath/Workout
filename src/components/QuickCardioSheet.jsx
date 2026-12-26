@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
 import ActionSheet from './ActionSheet';
 import Seg from './Seg';
+import Icon from './Icon';
+import { EffortSlider } from './Pictures';
 import { cleanTime, cleanDist, daysAgoStr } from '../utils/helpers';
 
 // Bypasses check-in + AI entirely: a run/ride/walk logged straight to
 // history in a few taps, from Home. Kept separate from the generated
 // strength plan — doing cardio never touches today's AI session.
 const META = {
-  run: { label: 'Log a run', verb: 'run', icon: '🏃' },
-  cycle: { label: 'Log a ride', verb: 'ride', icon: '🚴' },
-  walk: { label: 'Log a walk', verb: 'walk', icon: '🚶' },
-  hike: { label: 'Log a hike', verb: 'hike', icon: '🥾' },
+  run: { label: 'Log a run', verb: 'run', icon: 'run' },
+  cycle: { label: 'Log a ride', verb: 'ride', icon: 'ride' },
+  walk: { label: 'Log a walk', verb: 'walk', icon: 'walk' },
+  hike: { label: 'Log a hike', verb: 'hike', icon: 'hike' },
 };
 
 export default function QuickCardioSheet({ kind, onClose, onSave }) {
@@ -44,7 +46,8 @@ export default function QuickCardioSheet({ kind, onClose, onSave }) {
         <input
           className="set-input"
           inputMode="decimal"
-          placeholder="min"
+          aria-label="Minutes"
+          placeholder="0"
           value={time}
           autoFocus
           onChange={(e) => setTime(cleanTime(e.target.value))}
@@ -53,27 +56,18 @@ export default function QuickCardioSheet({ kind, onClose, onSave }) {
         <input
           className="set-input"
           inputMode="decimal"
-          placeholder="km"
+          aria-label="Kilometres"
+          placeholder="0"
           value={dist}
           onChange={(e) => setDist(cleanDist(e.target.value))}
         />
         <span className="set-x">km</span>
       </div>
-      <div className="q-label q-label--row" style={{ marginTop: 18 }}>
-        <span>Effort</span>
-        <span className="q-label__value">{rpe}/10</span>
+      <div style={{ marginTop: 18 }}>
+        <EffortSlider rpe={rpe} onChange={setRpe} />
       </div>
-      <input
-        type="range"
-        className="slider"
-        min="1"
-        max="10"
-        step="1"
-        value={rpe}
-        onChange={(e) => setRpe(Number(e.target.value))}
-      />
       <button className="action-sheet__go" disabled={!canSave} onClick={save}>
-        {meta.icon} Save {meta.verb}
+        <Icon name={meta.icon} size={22} /> Save {meta.verb}
       </button>
     </ActionSheet>
   );

@@ -1,9 +1,35 @@
 import React, { useState, useEffect } from 'react';
 import Header from '../components/Header';
-import { fmtDate, fmtSet, setLogged } from '../utils/helpers';
+import Icon from '../components/Icon';
+import { IconStat, effortMood, moodColor } from '../components/Pictures';
+import { BodyWorks, ExercisePicture } from '../components/BodyMap';
+import { IconWell } from '../components/Shell';
+import { fmtDate, fmtSet, isFromHealth, setLogged } from '../utils/helpers';
 import { askCoach } from '../api/gemini';
 import { getAllHealth } from '../db/db';
 import { estimateSessionCalories, latestBodyWeightKg } from '../utils/calories';
+
+/** What a session worked, as a picture, and its numbers beside it. */
+export function SessionStats({ s, kcal = s.kcal, height = 128 }) {
+  const all = [
+    ['calendar_month', fmtDate(s.date), 'Date'],
+    s.durationMin && ['time', `${s.durationMin} min`, 'Time'],
+    kcal > 0 && ['calories', `${kcal.toLocaleString()} cal`, s.kcal ? 'Calories' : 'Calories, estimated'],
+    s.avgHr && ['favorite', s.avgHr, 'Average heart rate', 'avg bpm'],
+    isFromHealth(s) && ['watch', s.originName || 'Health', 'Recorded by'],
+    s.fin?.rpe && ['effort', s.fin.rpe, 'RPE', 'effort', moodColor(effortMood(s.fin.rpe))],
+  ].filter(Boolean);
+  return (
+    <div className="session-stats">
+      <BodyWorks names={(s.plan?.exercises || []).map((e) => e.name)} height={height} />
+      <div>
+        {all.map(([icon, value, label, word, tint]) => (
+          <IconStat key={label} icon={icon} value={value} label={label} word={word} tint={tint} size={15} />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 // Full view of one logged session, with a chat scoped to just it.
 // The chat is ephemeral — questions about an old session rarely
@@ -54,22 +80,19 @@ export default function HistoryDetail({ session, history, onBack }) {
     <div className="screen screen--slide-in">
       <Header title={s.plan?.sessionType} onBack={onBack} />
 
-      <div className="eyebrow">
-        {[fmtDate(s.date), s.durationMin ? `${s.durationMin} min` : '', kcal ? `~${kcal.toLocaleString()} kcal` : '', s.fin ? `RPE ${s.fin.rpe}` : '']
-          .filter(Boolean)
-          .join(' · ')}
-      </div>
-      {s.fin?.pain && (
-        <div style={{ fontSize: 14, color: 'var(--amber)' }}>Pain: {s.fin.pain}</div>
-      )}
+      <SessionStats s={s} kcal={kcal} />
+      {s.fin?.pain && <div className="icon-line" style={{ color: 'var(--red)' }}><Icon name="pain" size={20} fill /> {s.fin.pain}</div>}
 
       {/* every exercise in one card: name, then its sets on one line */}
       {exercises.length > 0 && (
         <div className="card">
           {exercises.map((ex, i) => (
-            <div key={ex.name} style={i ? { borderTop: '1px solid var(--border)', marginTop: 10, paddingTop: 10 } : undefined}>
-              <div style={{ fontSize: 15, fontWeight: 600 }}>{ex.name}</div>
-              <div style={{ fontSize: 13.5, color: 'var(--muted)' }}>{ex.sets.map(fmtSet).join('  ·  ')}</div>
+            <div key={i} className="ex-cell" style={i ? { borderTop: '1px solid var(--border)', marginTop: 10, paddingTop: 10 } : undefined}>
+              <ExercisePicture name={ex.name} sessionType={s.plan?.sessionType} size={44} />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 15, fontWeight: 600 }}>{ex.name}</div>
+                <div style={{ fontSize: 13.5, color: 'var(--muted)' }}>{ex.sets.map(fmtSet).join('  ·  ')}</div>
+              </div>
             </div>
           ))}
         </div>
@@ -82,25 +105,17 @@ export default function HistoryDetail({ session, history, onBack }) {
       )}
 
       {s.fin?.feedback && exercises.length > 0 && (
-        <p className="body" style={{ fontSize: 13.5, color: 'var(--muted)', marginTop: 10 }}>
-          "{s.fin.feedback}"
-        </p>
+        <div className="icon-line"><Icon name="words" size={20} fill /> {s.fin.feedback}</div>
       )}
 
       {s.debrief && (
-        <div className="card">
-          <div className="card__label">Coach debrief</div>
+        <div className="card step-card">
+          <span role="img" aria-label="Coach debrief"><IconWell icon="coach" size={34} /></span>
           <p className="body">{s.debrief}</p>
         </div>
       )}
 
-      <div
-        className="q-label"
-        style={{ margin: '22px 0 10px', borderTop: '1px solid var(--border)', paddingTop: 16 }}
-      >
-        Ask about this session
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 16 }}>
         {messages.map((m, i) => (
           <div key={i} className={'chat-bubble' + (m.role === 'user' ? ' chat-bubble--user' : '')}>
             {m.text}
@@ -118,8 +133,8 @@ export default function HistoryDetail({ session, history, onBack }) {
           onChange={(e) => setInput(e.target.value.slice(0, 500))}
           onKeyDown={(e) => e.key === 'Enter' && send()}
         />
-        <button className="chat-send" onClick={send} disabled={busy || !input.trim()}>
-          ↑
+        <button className="chat-send" aria-label="Send" onClick={send} disabled={busy || !input.trim()}>
+          <Icon name="arrow_upward" size={22} />
         </button>
       </div>
       <div style={{ height: 24 }} />

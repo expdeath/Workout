@@ -1,26 +1,36 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Icon from '../components/Icon';
-import { TabHeader, SectionHead, SettingsRow, RowGroup, PanelSheet, Avatar, StatusPill, IconWell, PageHero, useShell, useDesktop } from '../components/Shell';
+import { TabHeader, SectionHead, SettingsRow, RowGroup, PanelSheet, Avatar, StatusPill, StatusMark, IconWell, PageHero, useShell, useDesktop } from '../components/Shell';
+import { Caption, HealthChips, InfoButton } from '../components/Pictures';
 import { weeklyTarget } from '../utils/dashboard';
 import { getApiKey, canSetApiKey, aiReady, getAISettings, setAISettings, getPrefs, setPref, hasAIConsent, setAIConsent } from '../utils/storage';
 import { AI_SHARED } from './AIConsent';
 import { exportAll, importAll, countEvents, logEvent } from '../db/db';
 import { getSyncConfig, setSyncConfig, syncNow, getLastSync, getLastInbox, sendFeedback } from '../db/sync';
 import { getAccount, signOut, deleteAccount } from '../utils/account';
-import { cloudState, cloudProActive, cloudPro, onCloudChange } from '../db/cloud';
+import { cloudState, cloudHealth, cloudStateKeys, cloudProActive, cloudPro, onCloudChange } from '../db/cloud';
 import ProSection, { OwnKeyForm } from './Pro';
 import { todaysHealth } from '../utils/healthIngest';
-import { parseHealthNumbers, fmtHealthLine } from '../utils/stats';
-import { todayStr, parsePlates, DEFAULT_BAR_KG, DEFAULT_PLATES } from '../utils/helpers';
+import { todayStr, isFromHealth, DEFAULT_BAR_KG, DEFAULT_PLATES } from '../utils/helpers';
 
-// Raw shortcut payload → compact readable summary for the Watch card
-const fmtWatchData = (raw) => fmtHealthLine(parseHealthNumbers(raw));
+/** Days with health numbers: the last year's rows, plus the older years the
+ *  phone app packs into one text each. */
+function healthDays() {
+  let n = cloudHealth().length;
+  for (const k of cloudStateKeys()) {
+    if (!k.startsWith('healthArchive-')) continue;
+    try {
+      n += JSON.parse(cloudState(k, '[]')).length;
+    } catch { /* a half-written year just isn't counted */ }
+  }
+  return n;
+}
 
 // Desktop shows every section as an open card (with a left-hand nav) instead of rows + sheets.
 const DeskContext = React.createContext(false);
 
 /** One settings row; its form opens in a sheet (desktop: an always-open card). */
-function Section({ id, title, status, icon, tint, value, open, onToggle, children }) {
+function Section({ id, title, ok, detail, icon, tint, value, open, onToggle, children }) {
   if (React.useContext(DeskContext)) {
     return (
       <section className="card set-card" id={`set-${id}`}>
@@ -28,9 +38,9 @@ function Section({ id, title, status, icon, tint, value, open, onToggle, childre
           <IconWell icon={icon} tint={tint} />
           <span className="settings-row__text">
             <span className="hero-title" style={{ fontSize: 22 }}>{title}</span>
-            {status && <span className="settings-row__sub">{status}</span>}
           </span>
           {value != null && <span className="caps settings-row__value">{value}</span>}
+          {detail && <StatusMark ok={ok} detail={detail} />}
         </div>
         {children}
       </section>
@@ -38,7 +48,7 @@ function Section({ id, title, status, icon, tint, value, open, onToggle, childre
   }
   return (
     <>
-      <SettingsRow icon={icon} tint={tint} title={title} subtitle={status} value={value} onClick={onToggle} />
+      <SettingsRow icon={icon} tint={tint} title={title} ok={ok} detail={detail} value={value} onClick={onToggle} />
       {open && (
         <PanelSheet title={title} onClose={onToggle}>
           {children}
@@ -48,7 +58,7 @@ function Section({ id, title, status, icon, tint, value, open, onToggle, childre
   );
 }
 
-export default function Settings({ onClearHistory, onDataImported, onSynced, sessionCount }) {
+export default function Settings({ history, onClearHistory, onDataImported, onSynced }) {
   const desktop = useDesktop();
   const [saved, setSaved] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -89,7 +99,6 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
       equipment: ai.equipment.trim(),
     });
     setSaved(true);
-    logEvent('ai_settings_saved');
     logEvent('ai_settings_saved');
     setTimeout(() => setSaved(false), 2000);
   };
@@ -251,17 +260,17 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
   };
   const PREF_ROWS = [
     ['Rest timer', [
-      ['restSound', 'Sound', 'Two beeps when the rest ends'],
-      ['restVibrate', 'Vibration', 'Buzz when the rest ends (phones that support it)'],
-      ['restNotify', 'Notification', 'Alert when you’ve switched to another app'],
+      ['restSound', 'Sound', 'volume_up'],
+      ['restVibrate', 'Vibration', 'vibration'],
+      ['restNotify', 'Notification', 'notifications'],
     ]],
     ['During a workout', [
-      ['keepAwake', 'Keep screen awake', 'Stops the phone sleeping mid-rest, so the timer always fires'],
+      ['keepAwake', 'Keep screen awake', 'light_mode'],
     ]],
     ['AI reports', [
-      ['weeklyReview', 'Weekly review', 'Written every Sunday from your week'],
-      ['monthlyReport', 'Monthly report', 'Written in the first week of a new month'],
-      ['debrief', 'Post-workout debrief', 'Two sentences from the coach after each session'],
+      ['weeklyReview', 'Weekly review', 'find_in_page'],
+      ['monthlyReport', 'Monthly report', 'calendar_month'],
+      ['debrief', 'Post-workout debrief', 'psychology'],
     ]],
   ];
   const prefsOn = PREF_ROWS.flatMap(([, rows]) => rows).filter(([k]) => prefs[k]).length;
@@ -303,7 +312,7 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
     setConfirmClear(false);
   };
 
-  // ── Collapsed status lines ──
+  // ── What each row's mark says ──
   const coachStatus = !aiOn
     ? 'Off — nothing is sent to Google Gemini'
     : cloudProActive()
@@ -323,6 +332,9 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
       ? 'Live sync · backup pending'
       : 'Live sync · no GitHub backup';
   const watchReceived = todaysHealth();
+  const fromHealth = history.filter(isFromHealth).length;
+  const days = healthDays();
+  const watchStatus = watchReceived || cloudHealth().some((h) => h.date === todayStr()) ? 'Synced today' : 'Nothing today yet';
 
   const profileCard = account && (
     <button className="profile-card" aria-label="Edit profile" onClick={() => openSheet('profile')}>
@@ -346,14 +358,15 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
 
   const groups = (
     <>
-      <SectionHead title="Preferences" trailing="Coach logic" trailingColor="var(--muted)" />
+      <SectionHead title="Preferences" />
       <RowGroup>
       <Section
         id="pro"
         title="COACH Pro"
         icon="workspace_premium"
         tint={cloudProActive() ? 'var(--green)' : 'var(--amber-text)'}
-        status={cloudProActive() ? (cloudPro()?.trial ? 'Active · free trial' : 'Active') : 'AI coach with no key to set up · 7 days free'}
+        ok
+        detail={cloudProActive() ? (cloudPro()?.trial ? 'Active, free trial' : 'Active') : null}
         open={open.pro}
         onToggle={() => toggle('pro')}
       >
@@ -364,7 +377,8 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
         id="coach"
         title="AI Coach"
         icon="psychology"
-        status={coachStatus}
+        ok={aiOn && aiReady()}
+        detail={coachStatus}
         open={open.coach}
         onToggle={() => toggle('coach')}
       >
@@ -398,7 +412,7 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
         )}
 
         {cloudProActive() && (
-          <p className="body consent__small" style={{ marginTop: 8 }}>You're on COACH Pro — no key needed; the coach runs on COACH's server.</p>
+          <p className="icon-line" style={{ color: 'var(--green)', fontSize: 13 }}><Icon name="workspace_premium" size={18} fill /> COACH Pro — no key needed</p>
         )}
         {!cloudProActive() && !aiReady() && (
           <button className="big-btn" onClick={() => openSheet('pro')}>Get COACH Pro — no key needed</button>
@@ -453,19 +467,17 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
         id="alerts"
         title="Alerts & reports"
         icon="notifications"
-        status={`${prefsOn} of 7 on · rest timer, screen, AI reports`}
+        value={`${prefsOn}/7`}
         open={open.alerts}
         onToggle={() => toggle('alerts')}
       >
         {PREF_ROWS.map(([group, rows], gi) => (
           <div key={group}>
             <div className="q-label" style={gi ? undefined : { marginTop: 0 }}>{group}</div>
-            {rows.map(([key, title, sub]) => (
-              <label key={key} className="toggle-row">
-                <span>
-                  <span className="toggle-row__title">{title}</span>
-                  <span className="toggle-row__sub">{sub}</span>
-                </span>
+            {rows.map(([key, title, icon]) => (
+              <label key={key} className="toggle-row toggle-row--icon">
+                <IconWell icon={icon} size={34} fill />
+                <span className="toggle-row__title">{title}</span>
                 <input type="checkbox" role="switch" className="switch" checked={!!prefs[key]} onChange={flip(key)} />
               </label>
             ))}
@@ -477,43 +489,50 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
         icon="track_changes"
         tint="var(--green)"
         title="Weekly target"
-        subtitle="Streak, consistency and the target bar"
         value={`${weeklyTarget(getAISettings())}/wk`}
         onClick={() => openSheet('profile')}
       />
       </RowGroup>
 
-      <SectionHead title="Devices & sensors" trailing={watchReceived ? 'All synced' : null} trailingColor="var(--green)" />
+      <SectionHead title="Devices" />
       <RowGroup>
       <Section
         id="watch"
-        title="Apple Watch"
+        title="Watch & Health"
         icon="watch"
         tint="var(--green)"
-        status={watchReceived ? 'Synced today' : 'Nothing today yet'}
+        ok={watchStatus === 'Synced today'}
+        detail={watchStatus}
         open={open.watch}
         onToggle={() => toggle('watch')}
       >
-        {watchReceived && (
-          <p className="body" style={{ color: 'var(--green)' }}>
-            Today: {fmtWatchData(watchReceived) || watchReceived}
-          </p>
-        )}
+        <p className="icon-line" style={{ margin: 0, fontWeight: 500, fontSize: 15, color: watchStatus === 'Synced today' ? 'var(--green)' : 'var(--muted)' }}>
+          <Icon name="watch" size={20} /> {watchStatus}
+        </p>
+        {watchReceived && <div style={{ marginTop: 10 }}><HealthChips text={watchReceived} /></div>}
+        <div className="health-tiles">
+          <HealthTile icon="favorite" value={fromHealth} word="Workouts" label="Workouts from Apple Health or Health Connect" />
+          <HealthTile icon="calendar_month" value={days} word="Days" label="Days with health data" />
+        </div>
+        <div className="icon-line" style={{ color: 'var(--muted)', fontSize: 13.5 }}>
+          Comes in through COACH on your phone
+          <InfoButton
+            label="How does it sync?"
+            text={'A browser can’t read Apple Health or Health Connect, so the COACH app on your phone does it.\n\nOn the phone: Settings → Apple Watch & Health (Android: Health Connect) → Sync. Your workouts and every day’s sleep, HRV, steps and weight then show up here too.'}
+          />
+        </div>
         {(() => {
           const inbox = getLastInbox();
           return inbox ? (
             <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>
-              Last delivery {new Date(inbox.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+              Last Shortcut delivery {new Date(inbox.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
             </p>
           ) : null;
         })()}
-        <p className="body" style={{ fontSize: 13, color: 'var(--muted)', marginTop: 8 }}>
-          A Shortcut uploads your Health data; it pre-fills each check-in.
-        </p>
 
         <details style={{ marginTop: 12 }}>
           <summary style={{ fontSize: 13, color: 'var(--dim)', cursor: 'pointer' }}>
-            Install or reinstall the shortcut
+            No app? Use the Apple Shortcut
           </summary>
           {sync.repo && sync.token ? (
             <>
@@ -597,8 +616,7 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
         id="gym"
         title="Barbell & plate setup"
         icon="scale"
-        value={`${parseFloat(gym.barKg) || DEFAULT_BAR_KG}kg bar`}
-        status={`${(parsePlates(gym.plates) || DEFAULT_PLATES).join(' / ')} kg plates`}
+        value={`${parseFloat(gym.barKg) || DEFAULT_BAR_KG}kg`}
         open={open.gym}
         onToggle={() => toggle('gym')}
       >
@@ -628,18 +646,20 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
       </Section>
       </RowGroup>
 
-      <SectionHead title="Data & account" trailing="Cloud vault" trailingColor="var(--muted)" />
+      <SectionHead title="Data & account" />
       <RowGroup>
       <Section
         id="sync"
         title="Cloud backup"
         icon="cloud"
         tint="var(--green)"
-        status={syncStatus}
+        ok={lastSync?.status !== 'error'}
+        detail={syncStatus}
         open={open.sync}
         onToggle={() => toggle('sync')}
       >
-        <div className="q-label" style={{ marginTop: 0 }}>GitHub backup</div>
+        <p style={{ fontSize: 13.5, color: lastSync?.status === 'error' ? 'var(--amber-text)' : 'var(--green)' }}>{syncStatus}</p>
+        <div className="q-label">GitHub backup</div>
         <input
           className="input"
           type="text"
@@ -692,16 +712,12 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
         id="data"
         title="Export workout log"
         icon="upload"
-        status="CSV · JSON backup · import"
         open={open.data}
         onToggle={() => toggle('data')}
       >
-        <div className="q-label" style={{ marginTop: 0 }}>Your data</div>
-        {sessionCount != null && (
-          <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 10 }}>
-            {sessionCount} sessions · {eventCount ?? '…'} events
-          </p>
-        )}
+        <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 10 }}>
+          {history.length} sessions · {eventCount ?? '…'} events
+        </p>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button
             className="big-btn"
@@ -747,9 +763,9 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
       </Section>
 
       {account && (
-        <Section id="account" title="Send feedback" icon="chat_bubble" status="Straight to the developer" open={open.account} onToggle={() => toggle('account')}>
-          <div className="q-label" style={{ marginTop: 0 }}>Send feedback to the developer</div>
+        <Section id="account" title="Send feedback" icon="chat_bubble" open={open.account} onToggle={() => toggle('account')}>
           <textarea
+            aria-label="Feedback"
             className="input textarea"
             style={{ marginTop: 0, minHeight: 80 }}
             placeholder="Bugs, ideas, anything…"
@@ -790,9 +806,11 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
         <Icon name="logout" size={18} /> {confirmOut ? 'Tap again — this wipes this device' : 'Sign out'}
       </button>
       {outMsg && <p className="body" style={{ marginTop: 8, color: 'var(--amber-text)' }}>{outMsg}</p>}
-      <p className="body" style={{ marginTop: 8, fontSize: 12.5, color: 'var(--dim)' }}>
-        Signing out clears this device, including exercise photos. Your log stays in the cloud.
-      </p>
+      {confirmOut && ( // said when it matters, not all the time
+        <p className="icon-line" style={{ fontSize: 13, color: 'var(--muted)' }}>
+          <Icon name="warning" size={18} /> Exercise photos on this device go too. Your log stays in the cloud.
+        </p>
+      )}
       <button className="link-btn link-btn--danger" style={{ marginTop: 14 }} onClick={() => setDeleting({ typed: '', busy: false, error: '' })}>
         <Icon name="trash" size={15} /> Delete account
       </button>
@@ -824,7 +842,7 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
       ['pro', 'COACH Pro', 'workspace_premium'],
       ['coach', 'AI Coach', 'psychology'],
       ['alerts', 'Alerts & reports', 'notifications'],
-      ['watch', 'Apple Watch', 'watch'],
+      ['watch', 'Watch & Health', 'watch'],
       ['gym', 'Barbell & plates', 'scale'],
       ['sync', 'Cloud backup', 'cloud'],
       ['data', 'Export & import', 'upload'],
@@ -834,7 +852,7 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
     return (
       <div className="screen screen--fade-in">
         <TabHeader title="Settings" />
-        <PageHero kicker={account?.email} title="Settings" sub="Coach setup, devices, backups and your data — changes save to your account." />
+        <PageHero kicker={account?.email} title="Settings" />
         <DeskContext.Provider value={true}>
           <div className="settings-desk">
             <aside className="settings-nav">
@@ -865,6 +883,17 @@ export default function Settings({ onClearHistory, onDataImported, onSynced, ses
       {signOutBlock}
       <div className="caps" style={{ textAlign: 'center', fontSize: 11, color: 'var(--dim)', marginTop: 18 }}>COACH · web</div>
 
+    </div>
+  );
+}
+
+/** A picture, a number and its word. */
+function HealthTile({ icon, value, word, label }) {
+  return (
+    <div className="health-tile" role="img" aria-label={`${label}: ${value}`}>
+      <Icon name={icon} size={26} fill style={{ color: value ? 'var(--green)' : 'var(--dim)' }} />
+      <b>{value ? value.toLocaleString() : '–'}</b>
+      <Caption>{word}</Caption>
     </div>
   );
 }

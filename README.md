@@ -19,9 +19,10 @@ Built with React + Vite, hand-rolled SVG charts, IndexedDB, and the Gemini API.
 
 ## Testing
 
-`npm run e2e` runs the website's end-to-end test: 24 steps covering sign-up,
+`npm run e2e` runs the website's end-to-end test: 26 steps covering sign-up,
 the Pro offer, saved workouts, logging, history, records, settings, the AI
-coach (mocked), search and the desktop layout. It starts the Firebase
+coach (mocked), search, restoring a backup, workouts that came from a phone's
+Health app and the desktop layout. It starts the Firebase
 emulators and the dev server itself (needs Java and Chrome), signs up a fresh
 throwaway account, and saves a screenshot per step to `e2e-results/`. Nothing
 touches the real Firebase project.

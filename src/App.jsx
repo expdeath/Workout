@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'rea
 import { loadKey, saveKey } from './utils/storage';
 import {
   todayStr,
-  quickReadiness,
+  isCurrentSession,
   cleanWeight,
   cleanReps,
   cleanTime,
@@ -119,6 +119,9 @@ export default function App() {
     prioritizeMuscle: '',
   });
   const muscleGap = useMemo(() => biggestMuscleGap(history), [history]);
+  // (a scan of the whole log: not on every key typed into a set)
+  const todayKey = todayStr();
+  const notices = useMemo(() => buildNotifications(history, weeklyReview, monthlyReport), [history, weeklyReview, monthlyReport, todayKey]);
 
   // Finish state
   const [fin, setFin] = useState({ rpe: 7, pain: '', feedback: '' });
@@ -158,7 +161,7 @@ export default function App() {
       const h = await loadActive();
       const t = await loadKey('today', null);
       setHistory(h);
-      if (t && t.date === todayStr()) setTodayPlan(t);
+      if (isCurrentSession(t)) setTodayPlan(t);
       setWeeklyReview(cloudState('weeklyReview'));
       setMonthlyReport(cloudState('monthlyReport'));
       setNotifSeenAt(cloudState('notifSeenAt', 0) || 0);
@@ -189,7 +192,7 @@ export default function App() {
           setNotifSeenAt(cloudState('notifSeenAt', 0) || 0);
           setNameOverride(cloudState('displayName', '') || '');
           const t = cloudState('today');
-          setTodayPlan(t && t.date === todayStr() ? t : null);
+          setTodayPlan(isCurrentSession(t) ? t : null);
         }
       }),
     []
@@ -272,6 +275,7 @@ export default function App() {
   useEffect(() => {
     const maybeSync = () => {
       if (document.visibilityState !== 'visible') return;
+      setTodayPlan((t) => (isCurrentSession(t) ? t : null)); // left open past midnight
       checkHealthHash();
       if (Date.now() - lastSyncAt.current < 20000) return;
       runSync();
@@ -802,7 +806,6 @@ export default function App() {
   const isTab = TABS.some((t) => t.screen === screen);
   const account = getAccount();
   const displayName = nameOverride || account?.name || account?.email || '';
-  const notices = buildNotifications(history, weeklyReview, monthlyReport);
   const shell = {
     screen,
     go: setScreen,
@@ -903,7 +906,7 @@ export default function App() {
         )}
 
         {screen === 'generating' && (
-          <Generating readiness={quickReadiness(ci)} statusMsg={statusMsg} />
+          <Generating statusMsg={statusMsg} />
         )}
 
         {screen === 'progress' && (
@@ -982,7 +985,7 @@ export default function App() {
               runSync({ replaceRemote: true }); // restored backup becomes truth
             }}
             onSynced={reloadFromDb}
-            sessionCount={history.length}
+            history={history}
           />
         )}
       </div>

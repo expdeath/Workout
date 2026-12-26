@@ -19,13 +19,18 @@ config/shared                      { geminiKey }                   read: invited
 accounts/{accountId}               { name, backupMeta{app,version}, github{repo,token},
                                      geminiKey (self-serve only),
                                      migratedFrom{repo,at,inboxFiles}, createdAt }
-accounts/{a}/sessions/{id}          one workout — same object as before
+accounts/{a}/sessions/{id}          one workout — same object as before. From a phone's Health app:
+                                     origin "health", originName (the watch or app), and on any
+                                     session kcal / avgHr as measured by a watch
 accounts/{a}/health/{date}          one day of Watch data
 accounts/{a}/deletedIds/{id}        { id, at } — permanent deletion marker
 accounts/{a}/events/{iso|type}      one event-log entry (id = the merge dedupe key)
 accounts/{a}/state/aiSettings       profile / routine / goals / equipment / cueNotes / barKg / plates
 accounts/{a}/state/{key}            today · weeklyReview · monthlyReport · chat-YYYY-MM-DD ·
                                      healthText-YYYY-MM-DD   (formerly browser-only)
+                                     healthArchive-YYYY: daily Health numbers older than a year
+                                     (JSON text, one sorted list per year; the last 365 days are
+                                     health/{date} documents)
 accounts/{a}/feedback/{auto}        { text, name, at }
 ```
 
@@ -118,3 +123,7 @@ their full git history, so the pre-migration state stays recoverable.
 When the Watch sends `ExerciseMin:` with no value, `parseHealthNumbers`
 reads the next metric's number (e.g. 2026-09-16 stored
 `exerciseMin: 1.54`, which is actually `distKm`). Migrated as-is.
+
+**Writing many sessions at once:** the session rule looks up each session's
+deletion marker, and Firestore refuses a batch that needs more than 20
+lookups. Send sessions in batches of 15 (restoring a backup, the Health sync).

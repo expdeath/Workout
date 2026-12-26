@@ -1,21 +1,53 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ActionSheet from '../components/ActionSheet';
 import Icon from '../components/Icon';
-import { TabHeader, SectionHead, ProgressLine, IconWell, PageHero, StatusPill, useDesktop } from '../components/Shell';
-import { fmtDate, fmtSet, setLogged, cleanWeight, cleanReps, cleanTime, cleanDist, todayStr } from '../utils/helpers';
-import { logMode, sessionVolume, weekStats, mondayOf, muscleGroupOf } from '../utils/stats';
+import { TabHeader, ProgressLine, IconWell, PageHero, useDesktop } from '../components/Shell';
+import { Caption, EffortSlider, IconStat, RoundIconButton, effortMood, moodColor } from '../components/Pictures';
+import { BodyWorks, ExercisePicture } from '../components/BodyMap';
+import { SessionStats } from './HistoryDetail';
+import { figureFor } from '../utils/muscles';
+import { fmtDate, fmtSet, setLogged, cleanWeight, cleanReps, cleanTime, cleanDist, isoDay, isFromHealth, todayStr } from '../utils/helpers';
+import { logMode, sessionVolume, weekStats, mondayOf } from '../utils/stats';
 import { weeklyTarget } from '../utils/dashboard';
 import { getAISettings } from '../utils/storage';
 
 const sid = (s) => s.id || s.date;
 
 const DAY = 86400000;
-const isoOf = (d) => new Date(d.getTime() + 12 * 3600000).toISOString().slice(0, 10);
 /** Every exercise logged as time/distance (quick cardio, a run…). */
 const isCardio = (h) =>
   (h.plan?.exercises || []).length > 0 && h.plan.exercises.every((e) => logMode(e.name, h.plan.sessionType) === 'cardio');
-const cardioIcon = (name = '') =>
-  /cycl|ride|bike/i.test(name) ? 'ride' : /hike/i.test(name) ? 'hike' : /walk/i.test(name) ? 'walk' : 'run';
+const cardioName = (h) => h.plan.exercises[0]?.name || h.plan.sessionType;
+const round1 = (n) => Math.round(n * 10) / 10;
+const cardioTotals = (h) => {
+  const sets = h.log.flat().filter(setLogged);
+  const sum = (k) => sets.reduce((a, x) => a + (parseFloat(x[k]) || 0), 0);
+  return { km: sum('dist'), min: sum('time') };
+};
+
+/** It was recorded by a watch or another app, and came in through Health. */
+const HealthMark = () => (
+  <span className="from-health" role="img" aria-label="From Health">
+    <Icon name="favorite" size={14} fill /> <Caption>Health</Caption>
+  </span>
+);
+
+const Effort = ({ rpe }) => <IconStat icon="effort" value={rpe} label="RPE" word="effort" tint={moodColor(effortMood(rpe))} />;
+
+/** Long lists a screenful at a time: years of history only build the cards
+ *  near the screen. → [how many to show, the element that asks for more] */
+function useMore(total, resetKey, step = 24) {
+  const [n, setN] = useState(step);
+  const ref = useRef(null);
+  useEffect(() => setN(step), [resetKey, step]);
+  useEffect(() => {
+    if (!ref.current || n >= total) return undefined;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setN((x) => x + step), { rootMargin: '900px' });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [n, total, step]);
+  return [n, n < total ? <div ref={ref} style={{ height: 1 }} /> : null];
+}
 
 export default function History({ history, onDelete, onUpdate, onOpen, onAddPast }) {
   const desktop = useDesktop();
@@ -34,16 +66,12 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
   };
   const target = weeklyTarget(getAISettings());
   const { thisWeek } = weekStats(history, target);
-  const pct = Math.min(100, Math.round((thisWeek / target) * 100));
-  const monday = new Date(mondayOf(todayStr()) + 'T00:00:00');
+  const hit = thisWeek >= target;
+  const monday = new Date(mondayOf(todayStr()) + 'T12:00:00');
   const weekStart = new Date(monday.getTime() + weekOffset * 7 * DAY);
   const logged = new Set(history.map((h) => h.date));
   const shown = rev.filter((h) => (!day || h.date === day) && (filter === 'all' || (filter === 'cardio') === isCardio(h)));
-  const weekNo = (() => {
-    const d = new Date(Date.UTC(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 3));
-    const y = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
-    return 1 + Math.round(((d - y) / DAY - 3 + ((y.getUTCDay() + 6) % 7)) / 7);
-  })();
+  const [showing, more] = useMore(shown.length, `${filter}|${day}`);
   // per-session ⋯ menu as a bottom sheet: null | { id, mode: 'menu' | 'delete' }
   const [sheet, setSheet] = useState(null);
   const [editing, setEditing] = useState(null); // session id
@@ -103,9 +131,7 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
         )}
         {sheet.mode === 'delete' && (
           <>
-            <p className="action-sheet__note">
-              Delete for good? It's removed from your log, stats and the coach's memory.
-            </p>
+            <p className="action-sheet__note">Gone from your log and stats, for good.</p>
             <button
               className="action-sheet__go action-sheet__go--danger"
               onClick={() => {
@@ -126,9 +152,9 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
     <>
       {(draft.plan.exercises || []).map((ex, exI) => (
         <div key={exI} style={{ marginTop: 10 }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-body)' }}>
-            {ex.name}
-          </div>
+          <span className="ex-cell" style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-body)' }}>
+            <ExercisePicture name={ex.name} sessionType={draft.plan.sessionType} size={36} /> {ex.name}
+          </span>
           {(draft.log?.[exI] || []).map((s, setI) =>
             logMode(ex.name, draft.plan?.sessionType) === 'check' ? (
               <div key={setI} className="set-row">
@@ -180,28 +206,22 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
           )}
         </div>
       ))}
-      <div className="q-label" style={{ margin: '14px 0 6px' }}>Session RPE</div>
-      <input
-        className="set-input"
-        inputMode="numeric"
-        value={draft.fin?.rpe ?? ''}
-        onChange={(e) => {
-          const n = e.target.value.replace(/\D/g, '');
-          setFin('rpe', n ? String(Math.min(parseInt(n, 10), 10)) : '');
-        }}
-      />
-      <input
-        className="input"
-        placeholder="Pain (empty = none)"
-        value={draft.fin?.pain ?? ''}
-        onChange={(e) => setFin('pain', e.target.value)}
-      />
-      <input
-        className="input"
-        placeholder="Feedback"
-        value={draft.fin?.feedback ?? ''}
-        onChange={(e) => setFin('feedback', e.target.value)}
-      />
+      <div style={{ marginTop: 16 }}>
+        <EffortSlider rpe={Number(draft.fin?.rpe) || 7} onChange={(v) => setFin('rpe', v)} />
+      </div>
+      {[['pain', 'pain', 'Pain'], ['words', 'feedback', 'Feedback']].map(([icon, field, label]) => (
+        <div key={field} className="ask-line" style={{ border: 'none', margin: '10px 0 0', padding: 0 }}>
+          <Icon name={icon} size={23} style={{ color: 'var(--muted)' }} />
+          <input
+            className="input"
+            style={{ marginTop: 0 }}
+            aria-label={label}
+            placeholder={label}
+            value={draft.fin?.[field] ?? ''}
+            onChange={(e) => setFin(field, e.target.value)}
+          />
+        </div>
+      ))}
       <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
         <button className="big-btn" style={{ marginTop: 0, padding: 12, fontSize: 16 }} onClick={saveEdit}>
           Save changes
@@ -216,106 +236,127 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
     </>
   );
 
+  const strip = (
+    <div className="week-strip">
+      <button className="icon-btn" style={{ width: 24 }} aria-label="Previous week" onClick={() => setWeekOffset(weekOffset - 1)}>
+        <Icon name="back" size={20} />
+      </button>
+      {Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(weekStart.getTime() + i * DAY);
+        const iso = isoDay(d);
+        return (
+          <button
+            key={iso}
+            className={'week-strip__day' + (day === iso ? ' week-strip__day--on' : '') + (iso === todayStr() ? ' week-strip__day--today' : '')}
+            aria-label={`${fmtDate(iso)}${logged.has(iso) ? ', trained' : ''}`}
+            aria-pressed={day === iso}
+            disabled={iso > todayStr()}
+            onClick={() => setDay(day === iso ? null : iso)}
+          >
+            <span className="caps" style={{ fontSize: 11, color: 'var(--dim)' }}>{d.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
+            <span className="week-strip__num">{d.getDate()}</span>
+            <span className="week-strip__dot" style={{ background: logged.has(iso) ? 'var(--amber)' : 'transparent' }} />
+          </button>
+        );
+      })}
+      <button className="icon-btn" style={{ width: 24, visibility: weekOffset < 0 ? 'visible' : 'hidden' }} aria-label="Next week" onClick={() => setWeekOffset(Math.min(weekOffset + 1, 0))}>
+        <Icon name="right" size={20} />
+      </button>
+    </div>
+  );
+
+  // this week against your target: a bar and 2/3
+  const targetRow = (
+    <div className="target-row" role="img" aria-label={`Weekly target: ${thisWeek} of ${target} sessions`}>
+      <Icon name={hit ? 'verified' : 'target'} size={23} fill={hit} style={{ color: hit ? 'var(--green)' : 'var(--amber-text)' }} />
+      <span style={{ flex: 1 }}><ProgressLine fraction={thisWeek / Math.max(target, 1)} color={hit ? 'var(--green)' : 'var(--amber)'} height={7} /></span>
+      <b style={{ color: hit ? 'var(--green)' : undefined }}>{thisWeek}/{target}</b>
+      <Caption>this week</Caption>
+    </div>
+  );
+
+  const filters = (
+    <div className="log-filters">
+      {[['all', 'All'], ['strength', 'Strength', 'dumbbell'], ['cardio', 'Cardio', 'run']].map(([v, l, icon]) => (
+        <button key={v} className={'chip' + (filter === v ? ' chip-on' : '')} aria-pressed={filter === v} onClick={() => setFilter(v)}>
+          {icon && <Icon name={icon} size={16} fill />} {l}
+        </button>
+      ))}
+      {day && (
+        <button className="chip" style={{ marginLeft: 'auto' }} onClick={() => setDay(null)}>
+          <Icon name="event_busy" size={16} /> Every day
+        </button>
+      )}
+    </div>
+  );
+
+  const empty = shown.length === 0 && (
+    <div className="empty">
+      <Icon name={rev.length ? 'event_busy' : 'dumbbell'} size={44} />
+      <span>{rev.length ? 'No sessions here' : 'Nothing logged yet'}</span>
+    </div>
+  );
+
   // ── desktop: filters + session list on the left, the picked session on the right ──
   if (desktop) {
     const sel = shown.find((h) => sid(h) === selId) || shown[0];
     const isEditing = sel && editing === sid(sel);
-    const weekVolume = history.filter((h) => h.date >= isoOf(monday)).reduce((a, h) => a + sessionVolume(h), 0);
+    const weekVolume = history.filter((h) => h.date >= isoDay(monday)).reduce((a, h) => a + sessionVolume(h), 0);
     return (
       <div className="screen screen--fade-in">
         <TabHeader title="Log" />
         <PageHero
-          kicker={`${weekStart.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })} · Week ${weekNo}`}
+          kicker={weekStart.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
           title="Workout log"
-          sub={`${history.length} sessions logged · ${thisWeek} of ${target} this week · ${weekVolume.toLocaleString()} kg lifted this week`}
+          sub={
+            <span className="stats-wrap">
+              <IconStat icon="dumbbell" value={history.length} label="Sessions" word="sessions" size={15} />
+              <IconStat icon="scale" value={`${weekVolume.toLocaleString()} kg`} label="Lifted this week" word="this week" size={15} />
+            </span>
+          }
         >
           <button className="big-btn" onClick={onAddPast}>
-            <Icon name="add" size={20} /> Log workout
+            <Icon name="add" size={20} /> Log past
           </button>
         </PageHero>
 
         <div className="log-desk">
           <div>
             <div className="card">
-              <div className="week-strip" style={{ marginTop: 0, padding: 0 }}>
-                <button className="icon-btn" style={{ width: 24 }} aria-label="Previous week" onClick={() => setWeekOffset(weekOffset - 1)}>
-                  <Icon name="back" size={20} />
-                </button>
-                {Array.from({ length: 7 }, (_, i) => {
-                  const d = new Date(weekStart.getTime() + i * DAY);
-                  const iso = isoOf(d);
-                  return (
-                    <button
-                      key={iso}
-                      className={'week-strip__day' + (day === iso ? ' week-strip__day--on' : '') + (iso === todayStr() ? ' week-strip__day--today' : '')}
-                      disabled={iso > todayStr()}
-                      onClick={() => setDay(day === iso ? null : iso)}
-                    >
-                      <span className="caps" style={{ fontSize: 11, color: 'var(--dim)' }}>{d.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
-                      <span className="week-strip__num">{d.getDate()}</span>
-                      <span className="week-strip__dot" style={{ background: logged.has(iso) ? 'var(--amber)' : 'transparent' }} />
-                    </button>
-                  );
-                })}
-                <button className="icon-btn" style={{ width: 24, visibility: weekOffset < 0 ? 'visible' : 'hidden' }} aria-label="Next week" onClick={() => setWeekOffset(Math.min(weekOffset + 1, 0))}>
-                  <Icon name="right" size={20} />
-                </button>
-              </div>
-              <div style={{ margin: '14px 0 6px' }}>
-                <div className="row-between">
-                  <span className="caps">Weekly target</span>
-                  <span className="caps" style={{ fontSize: 12, color: pct >= 100 ? 'var(--green)' : 'var(--amber-text)' }}>{thisWeek} / {target} · {pct}%</span>
-                </div>
-                <div style={{ marginTop: 8 }}><ProgressLine fraction={pct / 100} color={pct >= 100 ? 'var(--green)' : 'var(--amber)'} height={6} /></div>
-              </div>
+              {strip}
+              {targetRow}
             </div>
-
-            <div style={{ display: 'flex', gap: 8, margin: '16px 0 8px', alignItems: 'center' }}>
-              {[['all', 'All'], ['strength', 'Strength'], ['cardio', 'Cardio']].map(([v, l]) => (
-                <button key={v} className={'chip' + (filter === v ? ' chip-on' : '')} onClick={() => setFilter(v)}>{l}</button>
-              ))}
-              <span className="caps" style={{ marginLeft: 'auto', color: 'var(--muted)', fontSize: 12 }}>
-                {day ? <button className="chip" onClick={() => setDay(null)}>Clear day</button> : `${shown.length} sessions`}
-              </span>
-            </div>
-
-            {shown.length === 0 && (
-              <p className="body" style={{ color: 'var(--muted)', textAlign: 'center', padding: '40px 0' }}>
-                {rev.length ? 'No sessions here.' : 'Nothing logged yet.'}
-              </p>
-            )}
+            {filters}
+            {empty}
             <div className="log-list">
-              {shown.map((h) => {
+              {shown.slice(0, showing).map((h) => {
                 const cardio = isCardio(h);
-                const sets = h.log.flat().filter(setLogged);
-                const km = sets.reduce((a, x) => a + (parseFloat(x.dist) || 0), 0);
-                const name = cardio ? h.plan.exercises[0]?.name || h.plan.sessionType : h.plan.title || h.plan.sessionType;
+                const { km, min } = cardioTotals(h);
+                const name = cardio ? cardioName(h) : h.plan.title || h.plan.sessionType;
                 return (
                   <button key={sid(h)} className={'log-item' + (h === sel ? ' log-item--on' : '')} onClick={() => setSelId(sid(h))}>
-                    <IconWell icon={cardio ? cardioIcon(name) : 'dumbbell'} tint={cardio ? 'var(--green)' : 'var(--amber-text)'} size={34} />
+                    {cardio ? <IconWell icon={figureFor(name, 'cardio')} tint="var(--green)" size={46} /> : <span className="log-item__pic"><BodyWorks names={h.plan.exercises.map((e) => e.name)} height={52} /></span>}
                     <span className="log-item__text">
                       <span className="log-item__title">{name}</span>
-                      <span className="log-item__sub">{fmtDate(h.date)}{h.durationMin ? ` · ${h.durationMin} min` : ''}</span>
+                      <span className="log-item__sub">{fmtDate(h.date)}{isFromHealth(h) && <HealthMark />}</span>
                     </span>
                     <span className="log-item__val">
-                      <b>{cardio ? (km ? `${Math.round(km * 10) / 10} km` : `${sets.reduce((a, x) => a + (parseFloat(x.time) || 0), 0)} min`) : `${(sessionVolume(h) / 1000).toFixed(1)}t`}</b>
-                      {h.fin?.rpe ? <span className="caps">RPE {h.fin.rpe}</span> : null}
+                      <b>{cardio ? (km ? `${round1(km)} km` : `${round1(min)} min`) : `${(sessionVolume(h) / 1000).toFixed(1)}t`}</b>
+                      {h.fin?.rpe ? <Effort rpe={h.fin.rpe} /> : null}
                     </span>
                   </button>
                 );
               })}
             </div>
+            {more}
           </div>
 
           <div>
             {sel && (
               <div className="card">
                 <div className="row-between" style={{ alignItems: 'flex-start', gap: 16 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <span className="caps" style={{ color: 'var(--amber-text)' }}>{fmtDate(sel.date)}</span>
-                    <div className="hero-title" style={{ fontSize: 34, marginTop: 4 }}>
-                      {isCardio(sel) ? sel.plan.exercises[0]?.name || sel.plan.sessionType : sel.plan.title || sel.plan.sessionType}
-                    </div>
+                  <div className="hero-title" style={{ fontSize: 34, minWidth: 0 }}>
+                    {isCardio(sel) ? cardioName(sel) : sel.plan.title || sel.plan.sessionType}
                   </div>
                   {!isEditing && (
                     <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
@@ -336,12 +377,7 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
                   <div style={{ maxWidth: 560 }}>{editFields()}</div>
                 ) : (
                   <>
-                    <div className="stat-strip" style={{ marginTop: 16 }}>
-                      <span><span className="caps">Volume</span><b>{sessionVolume(sel).toLocaleString()} kg</b></span>
-                      <span><span className="caps">Sets</span><b>{sel.log.flat().filter(setLogged).length}</b></span>
-                      <span><span className="caps">Duration</span><b>{sel.durationMin ? `${sel.durationMin} min` : '—'}</b></span>
-                      <span><span className="caps">Effort</span><b style={{ color: 'var(--amber-text)' }}>{sel.fin?.rpe ? `RPE ${sel.fin.rpe}` : '—'}</b></span>
-                    </div>
+                    <SessionStats s={sel} height={132} />
                     <table className="pr-table log-sets">
                       <thead>
                         <tr><th>Exercise</th><th>Sets</th><th>Best</th></tr>
@@ -354,8 +390,10 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
                           return (
                             <tr key={exI}>
                               <td>
-                                <div className="pr-row__name">{ex.name}</div>
-                                <div className="pr-row__group">{muscleGroupOf(ex.name)}</div>
+                                <span className="ex-cell">
+                                  <ExercisePicture name={ex.name} sessionType={sel.plan.sessionType} size={40} />
+                                  <span className="pr-row__name">{ex.name}</span>
+                                </span>
                               </td>
                               <td>
                                 <div className="set-chips">
@@ -372,8 +410,8 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
                     </table>
                     {(sel.fin?.pain || sel.fin?.feedback) && (
                       <div className="log-notes">
-                        {sel.fin.pain && <div><StatusPill text="Pain" color="var(--red)" dot={false} /> {sel.fin.pain}</div>}
-                        {sel.fin.feedback && <div><span className="caps" style={{ marginRight: 8 }}>Notes</span>{sel.fin.feedback}</div>}
+                        {sel.fin.pain && <div className="icon-line" style={{ color: 'var(--red)' }}><Icon name="pain" size={20} fill /> {sel.fin.pain}</div>}
+                        {sel.fin.feedback && <div className="icon-line"><Icon name="words" size={20} fill /> {sel.fin.feedback}</div>}
                       </div>
                     )}
                   </>
@@ -392,69 +430,17 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
       <TabHeader title="Log" />
 
       <div className="row-between" style={{ alignItems: 'center' }}>
-        <span>
-          <span className="caps" style={{ color: 'var(--amber-text)', fontSize: 14 }}>
-            {weekStart.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
-          </span>
-          <span style={{ marginLeft: 8, fontSize: 13, color: 'var(--muted)' }}>Week {weekNo}</span>
+        <span className="caps" style={{ color: 'var(--amber-text)', fontSize: 15 }}>
+          {weekStart.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
         </span>
-        <button className="outline-btn" aria-label="Add past workout" onClick={onAddPast}>
-          <Icon name="add" size={18} /> Log workout
-        </button>
+        <RoundIconButton icon="add" word="Add" label="Add past workout" size={48} onClick={onAddPast} />
       </div>
+      {strip}
+      {targetRow}
+      {filters}
+      {empty}
 
-      <div className="week-strip">
-        <button className="icon-btn" style={{ width: 24 }} aria-label="Previous week" onClick={() => setWeekOffset(weekOffset - 1)}>
-          <Icon name="back" size={20} />
-        </button>
-        {Array.from({ length: 7 }, (_, i) => {
-          const d = new Date(weekStart.getTime() + i * DAY);
-          const iso = isoOf(d);
-          const future = iso > todayStr();
-          return (
-            <button
-              key={iso}
-              className={'week-strip__day' + (day === iso ? ' week-strip__day--on' : '') + (iso === todayStr() ? ' week-strip__day--today' : '')}
-              disabled={future}
-              onClick={() => setDay(day === iso ? null : iso)}
-            >
-              <span className="caps" style={{ fontSize: 11, color: 'var(--dim)' }}>{d.toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
-              <span className="week-strip__num">{d.getDate()}</span>
-              <span className="week-strip__dot" style={{ background: logged.has(iso) ? 'var(--amber)' : 'transparent' }} />
-            </button>
-          );
-        })}
-        <button className="icon-btn" style={{ width: 24, visibility: weekOffset < 0 ? 'visible' : 'hidden' }} aria-label="Next week" onClick={() => setWeekOffset(Math.min(weekOffset + 1, 0))}>
-          <Icon name="right" size={20} />
-        </button>
-      </div>
-
-      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-        {[['all', 'All'], ['strength', 'Strength'], ['cardio', 'Cardio']].map(([v, l]) => (
-          <button key={v} className={'chip' + (filter === v ? ' chip-on' : '')} onClick={() => setFilter(v)}>{l}</button>
-        ))}
-        {day && <button className="chip" style={{ marginLeft: 'auto' }} onClick={() => setDay(null)}>Clear day</button>}
-      </div>
-
-      <div className="card">
-        <div className="row-between">
-          <span className="caps">Weekly target</span>
-          <span className="caps" style={{ fontSize: 12, color: pct >= 100 ? 'var(--green)' : 'var(--amber-text)' }}>{pct}% complete</span>
-        </div>
-        <div style={{ margin: '8px 0' }}><ProgressLine fraction={pct / 100} color={pct >= 100 ? 'var(--green)' : 'var(--amber)'} height={7} /></div>
-        <div className="row-between" style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-          <span>{thisWeek} of {target} sessions finished</span>
-          <span>{thisWeek >= target ? 'Target hit' : `${target - thisWeek} to go`}</span>
-        </div>
-      </div>
-
-      {shown.length === 0 && (
-        <p className="body" style={{ color: 'var(--muted)', textAlign: 'center', padding: '40px 0' }}>
-          {rev.length ? 'No sessions here.' : 'Nothing logged yet.'}
-        </p>
-      )}
-
-      {shown.map((h) => {
+      {shown.slice(0, showing).map((h) => {
         const isEditing = editing === sid(h);
         const view = isEditing ? draft : h;
         const menuBtn = (
@@ -471,21 +457,23 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
           </button>
         );
         if (!isEditing && isCardio(h)) {
-          const sets = h.log.flat().filter(setLogged);
-          const km = sets.reduce((a, s) => a + (parseFloat(s.dist) || 0), 0);
-          const min = sets.reduce((a, s) => a + (parseFloat(s.time) || 0), 0);
-          const name = h.plan.exercises[0]?.name || h.plan.sessionType;
+          const { km, min } = cardioTotals(h);
+          const name = cardioName(h);
           return (
             <div key={sid(h)} className="card card--animate card--tappable" onClick={() => onOpen?.(h)}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <IconWell icon={cardioIcon(name)} tint="var(--green)" />
+                <IconWell icon={figureFor(name, 'cardio')} tint="var(--green)" size={46} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 17 }}>{name}</div>
-                  <div style={{ fontSize: 13, color: 'var(--muted)' }}>{fmtDate(h.date)}{min ? ` · ${min} min` : ''}</div>
+                  <div className="log-sub">
+                    {fmtDate(h.date)}
+                    {km > 0 && min > 0 && <IconStat icon="time" value={`${round1(min)} min`} label="Time" />}
+                    {isFromHealth(h) && <HealthMark />}
+                  </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <div className="hero-title" style={{ fontSize: 20 }}>{km ? `${Math.round(km * 10) / 10} km` : `${min} min`}</div>
-                  {h.fin && <div className="caps" style={{ fontSize: 11, color: 'var(--green)' }}>RPE {h.fin.rpe}</div>}
+                  <div className="hero-title" style={{ fontSize: 20 }}>{km ? `${round1(km)} km` : `${round1(min)} min`}</div>
+                  {h.fin?.rpe ? <Effort rpe={h.fin.rpe} /> : null}
                 </div>
                 {menuBtn}
               </div>
@@ -501,10 +489,10 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
             onClick={isEditing ? undefined : () => onOpen?.(h)}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <IconWell icon="dumbbell" />
+              <BodyWorks names={(view.plan.exercises || []).map((e) => e.name)} height={62} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 17 }}>{view.plan.sessionType}</div>
-                <div style={{ fontSize: 13, color: 'var(--muted)' }}>{fmtDate(view.date)}{view.durationMin ? ` · ${view.durationMin} min` : ''}</div>
+                <div className="log-sub">{fmtDate(view.date)}{isFromHealth(view) && <HealthMark />}</div>
               </div>
               {!isEditing && (
                 <button
@@ -524,10 +512,11 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
 
             {!isEditing && (
               <>
-                <div className="stat-strip">
-                  <span><span className="caps">Volume</span><b>{sessionVolume(view).toLocaleString()} kg</b></span>
-                  <span><span className="caps">Sets</span><b>{setsDone}</b></span>
-                  <span><span className="caps">Effort</span><b style={{ color: 'var(--amber-text)' }}>{view.fin ? `RPE ${view.fin.rpe}` : '—'}</b></span>
+                <div className="stats-wrap" style={{ marginTop: 12 }}>
+                  {view.durationMin ? <IconStat icon="time" value={`${view.durationMin} min`} label="Time" /> : null}
+                  <IconStat icon="scale" value={`${sessionVolume(view).toLocaleString()} kg`} label="Volume" word="lifted" />
+                  <IconStat icon="sets" value={setsDone} label="Sets" word="sets" />
+                  {view.fin?.rpe ? <Effort rpe={view.fin.rpe} /> : null}
                 </div>
                 {isOpen &&
                   (view.plan.exercises || []).map((ex, exI) => {
@@ -535,7 +524,7 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
                     const best = [...sets].sort((a, b) => (parseFloat(b.weight) || 0) - (parseFloat(a.weight) || 0))[0];
                     return (
                       <div key={exI} className="ex-row" aria-label={`${ex.name}: ${sets.length ? sets.map(fmtSet).join('  ') : '—'}`}>
-                        <span className="ex-row__dot" />
+                        <ExercisePicture name={ex.name} sessionType={view.plan.sessionType} size={36} />
                         <span className="ex-row__name">{ex.name}</span>
                         <span className="ex-row__val">{best ? (best.weight || best.reps ? `${best.weight || '—'}kg × ${best.reps || '?'}` : fmtSet(best)) : '—'}</span>
                       </div>
@@ -549,6 +538,7 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
         );
       })}
 
+      {more}
       {actionSheet}
     </div>
   );

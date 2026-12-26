@@ -1,30 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import ReadinessBar from '../components/ReadinessBar';
+import { BodyPair } from '../components/BodyMap';
+import { litColors, musclesOfGroup } from '../utils/muscles';
 
-const MESSAGES = [
-  'Reading your training log…',
-  'Checking recovery signals…',
-  'Weighing volume vs. your evening…',
-  'Building the session…',
-];
+const GROUPS = ['Shoulders', 'Chest', 'Back', 'Arms', 'Core', 'Legs'].map((g) => litColors(musclesOfGroup(g)));
 
-export default function Generating({ readiness, statusMsg }) {
-  const [msg, setMsg] = useState(0);
+/** Shown while the coach builds the session: the body lights up one muscle
+ *  group after the other. */
+export default function Generating({ statusMsg }) {
+  const [step, setStep] = useState(0);
 
   useEffect(() => {
-    const id = setInterval(() => setMsg((m) => (m + 1) % MESSAGES.length), 1800);
+    const id = setInterval(() => setStep((s) => (s + 1) % GROUPS.length), 700);
     return () => clearInterval(id);
   }, []);
 
   return (
     <div className="center-fill screen--fade-in">
       <div className="brand pulse">COACH</div>
-      <div style={{ marginTop: 28, width: '100%', maxWidth: 320 }}>
-        <ReadinessBar value={readiness} label="Readiness" />
+      <div style={{ marginTop: 28 }}>
+        <BodyPair lit={GROUPS[step]} height={260} label="Building your session" />
       </div>
-      <div className="generating-msg">
-        {statusMsg || MESSAGES[msg]}
-      </div>
+      {/* only speaks up when there's something to say (a retry, a wait) */}
+      <div className="generating-msg" role="status">{statusMsg}</div>
     </div>
   );
 }

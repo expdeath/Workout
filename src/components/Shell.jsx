@@ -5,6 +5,7 @@ import { TABS } from './TabBar';
 import { ago } from '../utils/dashboard';
 import { getAccount } from '../utils/account';
 import { SearchBox } from './Search';
+import { BarIcon, Caption } from './Pictures';
 
 // App-wide chrome shared by the five tab screens: the header (COACH •
 // TITLE, desktop nav, chat, notifications, profile), and the small
@@ -67,17 +68,17 @@ export function TabHeader({ title }) {
       <SearchBox />
       <div className="tab-header__actions">
         <button className="icon-btn tab-header__search" aria-label="Search" onClick={() => openSheet('search')}>
-          <Icon name="search" size={22} />
+          <BarIcon icon="search" word="Search" />
         </button>
         <button className="icon-btn" aria-label="Ask the coach" onClick={openChat}>
-          <Icon name="chat" size={21} />
+          <BarIcon icon="chat" word="Coach" />
         </button>
         <button
           className="icon-btn icon-btn--badge"
           aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'}
           onClick={() => openSheet('notifications')}
         >
-          <Icon name="bell" size={22} />
+          <BarIcon icon="bell" word="Alerts" />
           {unread > 0 && <span className="icon-btn__dot" />}
         </button>
         <button className="tab-header__me" aria-label="Profile" onClick={() => openSheet('profile')}>
@@ -171,20 +172,26 @@ export function ProgressLine({ fraction, color = 'var(--amber)', height = 6 }) {
   );
 }
 
-export function StatBlock({ value, label, color }) {
+/** A picture and a number (screen readers get what it counts). */
+export function StatTile({ icon, label, value, unit = '' }) {
   return (
-    <div className="stat-block">
-      <div className="stat-block__value" style={color ? { color } : undefined}>{value}</div>
-      <div className="caps stat-block__label">{label}</div>
+    <div className="stat-tile" role="img" aria-label={`${label}: ${value} ${unit}`}>
+      <Icon name={icon} size={24} fill style={{ color: 'var(--amber-text)' }} />
+      <span className="stat-tile__value">
+        {value}
+        {unit && <span className="stat-tile__unit">{unit}</span>}
+      </span>
+      <Caption size={12}>{label}</Caption>
     </div>
   );
 }
 
-export function LaunchTile({ icon, label, tint = 'var(--amber-text)', onClick }) {
+/** `word` is what's shown when `label` is too long for the tile. */
+export function LaunchTile({ icon, label, word, tint = 'var(--amber-text)', onClick }) {
   return (
     <button className="launch-tile" aria-label={label} onClick={onClick}>
-      <span className="icon-well" style={{ color: tint }}><Icon name={icon} size={20} /></span>
-      <span className="caps launch-tile__label">{label}</span>
+      <Icon name={icon} size={27} style={{ color: tint }} />
+      <Caption color="var(--text-body)">{word || label}</Caption>
     </button>
   );
 }
@@ -219,7 +226,17 @@ export function RowGroup({ children }) {
   return <div className="row-group">{children}</div>;
 }
 
-export function SettingsRow({ icon, tint, title, subtitle, value, onClick }) {
+/** A tick when it's working, an amber mark when it needs you; the detail is
+ *  the tooltip, what screen readers say, and inside the row's sheet. */
+export function StatusMark({ ok, detail }) {
+  return (
+    <span className="status-mark" role="img" aria-label={detail} title={detail} style={{ color: ok ? 'var(--green)' : 'var(--amber-text)' }}>
+      <Icon name={ok ? 'check_circle' : 'error'} size={21} fill={ok} />
+    </span>
+  );
+}
+
+export function SettingsRow({ icon, tint, title, subtitle, value, ok, detail, onClick }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag className="settings-row" onClick={onClick}>
@@ -229,6 +246,7 @@ export function SettingsRow({ icon, tint, title, subtitle, value, onClick }) {
         {subtitle && <span className="settings-row__sub">{subtitle}</span>}
       </span>
       {value != null && <span className="caps settings-row__value">{value}</span>}
+      {detail && <StatusMark ok={ok} detail={detail} />}
       {onClick && <Icon name="right" size={20} className="settings-row__chev" />}
     </Tag>
   );
@@ -266,9 +284,10 @@ export function NotificationsSheet({ items, seenBefore, onOpen, onClose }) {
   return (
     <PanelSheet title="Notifications" onClose={onClose}>
       {!items.length && (
-        <p className="body" style={{ color: 'var(--muted)', textAlign: 'center', padding: '32px 8px' }}>
-          Nothing yet — reviews, records and milestones show up here.
-        </p>
+        <div className="empty">
+          <Icon name="bell" size={44} />
+          <span>Nothing yet</span>
+        </div>
       )}
       {items.map((n) => (
         <button key={n.id} className="notice-row" onClick={() => onOpen(n)}>
@@ -325,9 +344,6 @@ export function ProfileSheet({ displayName, nameOverride, target, onSave, onClos
           <Icon name="plus" size={22} />
         </button>
       </div>
-      <p className="body" style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>
-        Sets your streak, consistency and the weekly target bar.
-      </p>
       <button className="big-btn" onClick={() => onSave(name.trim(), t)}>Save</button>
     </PanelSheet>
   );

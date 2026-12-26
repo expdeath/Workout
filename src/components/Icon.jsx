@@ -37,6 +37,17 @@ const NAMES = {
   target: 'track_changes',
   heart: 'ecg_heart',
   shield: 'health_and_safety',
+  // the same picture for the same thing everywhere
+  effort: 'speed',
+  sets: 'layers',
+  rest: 'timer',
+  time: 'schedule',
+  calories: 'bolt',
+  coach: 'psychology',
+  library: 'grid_view',
+  pain: 'healing',
+  words: 'comment',
+  adapts: 'auto_fix_high',
 };
 
 export default function Icon({ name, size = 20, fill = false, style, className = '', ...rest }) {

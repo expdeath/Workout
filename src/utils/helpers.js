@@ -85,14 +85,39 @@ export function plateBreakdown(target, barKg = DEFAULT_BAR_KG, plates = DEFAULT_
   return { bar: barKg, perSide, loaded, exact: Math.abs(loaded - t) < 0.05 };
 }
 
-export const todayStr = () => new Date().toISOString().slice(0, 10);
+/** YYYY-MM-DD of a moment in this device's time zone — the form every
+ *  stored date has. (toISOString() is London's date: an evening workout in
+ *  New York would land on tomorrow.) */
+export const isoDay = (at = Date.now()) => {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export const todayStr = () => isoDay();
 
 /** The date `n` days before todayStr(), same YYYY-MM-DD form. */
 export function daysAgoStr(n) {
-  const d = new Date(todayStr() + 'T12:00:00Z');
-  d.setUTCDate(d.getUTCDate() - n);
-  return d.toISOString().slice(0, 10);
+  const d = new Date(todayStr() + 'T12:00:00');
+  d.setDate(d.getDate() - n);
+  return isoDay(d);
 }
+
+/** Today's session — or one still going that started before midnight, so a
+ *  late workout doesn't vanish when the date changes. */
+export function isCurrentSession(t, now = Date.now()) {
+  if (!t) return false;
+  if (t.date === isoDay(now)) return true;
+  const hours = (now - (t.startedAt || 0)) / 3600000;
+  return !t.finished && !!t.startedAt && hours >= 0 && hours < 12;
+}
+
+/** What the coach reads as "recent sessions": without the walks a watch
+ *  records by itself, which would push the training out. */
+export const forCoach = (history) =>
+  history.filter((s) => !(isFromHealth(s) && s.plan?.sessionType === 'Walk'));
+
+/** It came from Apple Health or Health Connect, not from COACH. */
+export const isFromHealth = (s) => s?.origin === 'health';
 
 export const fmtDate = (iso) =>
   new Date(iso + 'T12:00:00').toLocaleDateString(undefined, {

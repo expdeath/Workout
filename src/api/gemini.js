@@ -1,7 +1,7 @@
 // ── Gemini API integration ───────────────────────────────────────
 import { parsePlan } from '../utils/parser.js';
 import { getApiKey, getAISettings, hasAIConsent } from '../utils/storage.js';
-import { todayStr, setLogged, fmtSet, MAX_WEIGHT_KG } from '../utils/helpers.js';
+import { todayStr, setLogged, fmtSet, forCoach, MAX_WEIGHT_KG } from '../utils/helpers.js';
 import { buildLongTermSummary } from '../utils/aiContext.js';
 import {
   progressionTargets,
@@ -298,7 +298,7 @@ function sessionLogLine(h) {
 // exported for prompt inspection/testing — the app calls it via generateWorkoutPlan
 export function buildUserMessage(checkin, history, healthLog = []) {
   const settings = getAISettings();
-  const recent = history.slice(-6);
+  const recent = forCoach(history).slice(-6);
   const histText = recent.length
     ? recent.map(sessionLogLine).join('\n')
     : 'No logged sessions yet in this app. Treat as a fresh start — use the base workout database, moderate volume, and ask nothing (choose sensibly).';
@@ -638,7 +638,7 @@ export async function askCoach(messages, { history = [], todayPlan = null, healt
   const apiKey = getApiKey();
   if (!apiKey && !cloudProActive()) throw new Error('The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach.');
 
-  const recent = history
+  const recent = forCoach(history)
     .slice(-3)
     .map((h) => `${h.date} ${h.plan?.sessionType} RPE ${h.fin?.rpe ?? '?'}${h.fin?.pain ? ' pain: ' + h.fin.pain : ''}`)
     .join('; ');
@@ -772,7 +772,7 @@ export async function intensifyWorkout(today, history, healthLog = []) {
   const fatigue = fatigueSignal(history);
   if (fatigue) recovery.push(fatigue);
 
-  const recent = history
+  const recent = forCoach(history)
     .slice(-3)
     .map((h) => `${h.date} ${h.plan?.sessionType} RPE ${h.fin?.rpe ?? '?'}`)
     .join('; ');
@@ -879,7 +879,7 @@ export function generateDebrief(session, history) {
       return `${ex.name} [${done || 'skipped'}]`;
     })
     .join('; ');
-  const prev = history
+  const prev = forCoach(history)
     .slice(-3)
     .map((h) => `${h.date} ${h.plan?.sessionType} RPE ${h.fin?.rpe ?? '?'}`)
     .join('; ');

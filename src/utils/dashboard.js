@@ -15,7 +15,7 @@ import {
   mondayOf,
   muscleGroupOf,
 } from './stats.js';
-import { daysAgoStr, todayStr, fmtDate, setLogged } from './helpers.js';
+import { daysAgoStr, todayStr, isoDay, fmtDate, setLogged } from './helpers.js';
 import { estimateSessionCalories } from './calories.js';
 import { getAISettings } from './storage.js';
 
@@ -149,7 +149,7 @@ const MUSCLE_ORDER = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core'];
 export function muscleWeeks(history, n = 8) {
   const thisMonday = mondayOf(todayStr());
   const weeks = Array.from({ length: n }, (_, i) =>
-    new Date(new Date(thisMonday + 'T12:00:00').getTime() - (n - 1 - i) * 7 * 86400000).toISOString().slice(0, 10)
+    isoDay(new Date(thisMonday + 'T12:00:00').getTime() - (n - 1 - i) * 7 * 86400000)
   );
   const col = new Map(weeks.map((w, i) => [w, i]));
   const rows = new Map(MUSCLE_ORDER.map((g) => [g, Array(n).fill(0)]));
