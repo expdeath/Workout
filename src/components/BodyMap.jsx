@@ -1,7 +1,7 @@
 import React, { memo, useRef } from 'react';
 import Icon from './Icon';
 import {
-  FRONT, BACK, WHOLE, spotName, musclesOf, musclesOfSession, betterSide, cropFor, litColors, figureFor, spotWords, toggleWord,
+  FRONT, BACK, WHOLE, spotName, musclesOf, musclesOfSession, trainedNames, betterSide, cropFor, litColors, figureFor, spotWords, toggleWord,
 } from '../utils/muscles';
 
 // The body picture (the iOS app's BodyMap.swift): what an exercise works,
@@ -69,9 +69,9 @@ export function ExercisePicture({ name, sessionType, size = 46, done = false }) 
 /** What a session works — or, when it isn't about muscles (a run, yoga, a gym
  *  session only a watch recorded), what it was. */
 export function SessionPicture({ session, height = 120, color }) {
-  const names = (session.plan?.exercises || []).map((e) => e.name);
+  const names = trainedNames(session);
   return names.length && !musclesOfSession(names).main.length
-    ? <ExercisePicture name={names[0]} sessionType={session.plan.sessionType} size={Math.round(height * 0.75)} />
+    ? <ExercisePicture name={names[0]} sessionType={session.plan.sessionType} size={Math.round(height * 0.75)} done={color === 'var(--green)'} />
     : <BodyWorks names={names} height={height} color={color} />;
 }
 

@@ -137,14 +137,16 @@ export function averageRPE(plan) {
   return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 2) / 2;
 }
 
-/** What a finished session really was, as the Log shows it: minutes,
- *  distance or weight lifted, and your own effort rating (0 = not known). */
+/** What a finished session really was: minutes, distance, weight lifted and
+ *  your own effort rating (0 = not known). */
 export function doneStats(s) {
   const exercises = s.plan?.exercises || [];
-  const cardio = exercises.length > 0 && exercises.every((e) => logMode(e.name, s.plan.sessionType) === 'cardio');
-  const sets = cardio ? (s.log || []).flat().filter(setLogged) : [];
+  const sets = (s.log || []).flat().filter(setLogged);
   const sum = (k) => sets.reduce((a, x) => a + (parseFloat(x[k]) || 0), 0);
-  return { min: sum('time') || s.durationMin || 0, km: sum('dist'), kg: cardio ? 0 : sessionVolume(s), rpe: s.fin?.rpe || 0 };
+  // a run counts the time you logged; anything else, start to finish
+  const cardio = exercises.length > 0 && exercises.every((e) => logMode(e.name, s.plan.sessionType) === 'cardio');
+  const min = (cardio && sum('time')) || s.durationMin || sum('time');
+  return { min, km: sum('dist'), kg: sessionVolume(s), rpe: s.fin?.rpe || 0 };
 }
 
 /** 12400 → "12.4k" */

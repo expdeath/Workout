@@ -2,6 +2,7 @@
 // One picture instead of a line of text. The iOS app's BodyMap.swift and
 // Android's BodyMap.kt draw the same person from the same numbers, so a
 // workout looks alike everywhere.
+import { setLogged } from './helpers.js';
 import { muscleGroupOf } from './stats.js';
 
 /** What you'd say out loud — sore spots go to the coach as these words. */
@@ -180,6 +181,14 @@ export function musclesOf(name) {
     cache.set(key, work(key));
   }
   return cache.get(key);
+}
+
+/** What a session trained: once it's finished, only the exercises you logged
+ *  (all of them when nothing was ticked); before that, the whole plan. */
+export function trainedNames(s) {
+  const all = (s.plan?.exercises || []).map((e) => e.name);
+  const did = s.finished ? all.filter((_, i) => (s.log?.[i] || []).some(setLogged)) : [];
+  return did.length ? did : all;
 }
 
 /** A whole session: everything its exercises work, on both sides. */

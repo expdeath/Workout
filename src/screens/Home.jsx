@@ -20,7 +20,7 @@ import {
   milestones,
   nextBenchmark,
 } from '../utils/dashboard';
-import { figureFor, musclesOfSession } from '../utils/muscles';
+import { figureFor, musclesOfSession, trainedNames } from '../utils/muscles';
 import QuickCardioSheet from '../components/QuickCardioSheet';
 import Icon from '../components/Icon';
 import { LineChart, TrainingHeatmap } from '../components/Charts';
@@ -350,7 +350,7 @@ function WeekStrip({ history, onOpen, onLibrary }) {
         const trained = history.filter((s) => s.date === iso);
         const planned = iso >= today ? scheduledFor(iso, saved).sessions : [];
         const last = trained[trained.length - 1];
-        const names = (last ? trained.flatMap((s) => s.plan.exercises) : planned.flatMap((w) => w.exercises)).map((e) => e.name);
+        const names = last ? trained.flatMap(trainedNames) : planned.flatMap((w) => w.exercises.map((e) => e.name));
         const color = last ? 'var(--green)' : 'var(--amber)';
         const what = last
           ? `trained ${trained.map((s) => s.plan.sessionType).join(', ')}`
