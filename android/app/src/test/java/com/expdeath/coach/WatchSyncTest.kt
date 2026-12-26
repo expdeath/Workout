@@ -89,6 +89,8 @@ class WatchSyncTest {
         val done = WatchSync.snapshot(Fake(today.copy(finished = true, fin = FinishInfo())))
         assertFalse(done.active)
         assertTrue(done.finished)
+        // what was trained travels along, for the picture on the watch
+        assertEquals(today.plan.exercises.map { it.name }, done.exercises.map { it.name })
     }
 
     @Test fun aSetLoggedOnTheWatchIsSavedAndStartsRestFromTheWrist() {

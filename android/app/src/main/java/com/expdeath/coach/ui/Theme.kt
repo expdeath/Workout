@@ -3,68 +3,112 @@ package com.expdeath.coach.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.FeaturedPlayList
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Battery0Bar
+import androidx.compose.material.icons.filled.Battery2Bar
+import androidx.compose.material.icons.filled.Battery3Bar
+import androidx.compose.material.icons.filled.Battery5Bar
+import androidx.compose.material.icons.filled.BatteryFull
+import androidx.compose.material.icons.filled.Bed
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Hiking
+import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.AddAlert
+import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Feedback
-import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.GppGood
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Healing
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Scale
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.ui.graphics.Color
@@ -85,7 +129,7 @@ object Theme {
     // ── Colors ──
     val bg = Color(0xFF0B0F17)          // page background (surface-base)
     val bgCard = Color(0xFF131B2E)      // raised card (surface-elevated)
-    val bgInput = Color(0xFF0A0E16)     // inset fields and wells
+    val bgInput = Ink.well     // inset fields and wells
     val bgPill = Color(0xFF1A1F2B)      // tiles and rows inside a card
     val bgHigh = Color(0xFF262A33)      // pressed / selected surface
     val border = Color.White.copy(alpha = 0.07f)
@@ -93,13 +137,13 @@ object Theme {
     val text = Color(0xFFF8FAFC)
     val textBody = Color(0xFFDFE2EE)
     val muted = Color(0xFF8391A7)
-    val dim = Color(0xFF4E5869)
-    val amber = Color(0xFFF59E0B)
-    val amberText = Color(0xFFFBBF24)
+    val dim = Ink.dim
+    val amber = Ink.amber
+    val amberText = Ink.amberText
     val amberBg = Color(0xFFF59E0B).copy(alpha = 0.12f)
-    val green = Color(0xFF56E5A9)
+    val green = Ink.green
     val greenBg = Color(0xFF56E5A9).copy(alpha = 0.12f)
-    val red = Color(0xFFF26D5B)
+    val red = Ink.red
     val redBg = Color(0xFFF26D5B).copy(alpha = 0.12f)
     val onAmber = Color(0xFF080B11)
     val chartAmber = Color(0xFFD48A0A)
@@ -159,7 +203,7 @@ fun sf(name: String): ImageVector = when (name) {
     "doc.text.magnifyingglass" -> Icons.Outlined.ManageSearch
     "exclamationmark.triangle.fill", "exclamationmark.triangle" -> Icons.Filled.Warning
     "checkmark.shield" -> Icons.Outlined.GppGood
-    "bolt" -> Icons.Filled.Bolt
+    "bolt", "bolt.fill" -> Icons.Filled.Bolt
     "chart.bar.xaxis" -> Icons.Outlined.BarChart
     "slider.horizontal.3" -> Icons.Outlined.Tune
     "magnifyingglass" -> Icons.Outlined.Search
@@ -173,16 +217,13 @@ fun sf(name: String): ImageVector = when (name) {
     "chevron.up" -> Icons.Filled.ExpandLess
     "xmark" -> Icons.Filled.Close
     "timer" -> Icons.Outlined.Timer
-    "figure.run" -> Icons.AutoMirrored.Filled.DirectionsRun
     "bicycle" -> Icons.Filled.DirectionsBike
-    "figure.walk" -> Icons.AutoMirrored.Filled.DirectionsWalk
-    "figure.hiking" -> Icons.Filled.Hiking
     "play.fill" -> Icons.Filled.PlayArrow
     "arrow.right" -> Icons.AutoMirrored.Filled.ArrowForward
     "arrow.up" -> Icons.Filled.ArrowUpward
     "arrow.up.left.and.arrow.down.right" -> Icons.Outlined.OpenInFull
     "list.bullet.clipboard" -> Icons.AutoMirrored.Outlined.ListAlt
-    "dumbbell", "dumbbell.fill" -> Icons.Outlined.FitnessCenter
+    "dumbbell", "dumbbell.fill", "figure.strengthtraining.traditional" -> Icons.Filled.FitnessCenter
     "ellipsis" -> Icons.Filled.MoreHoriz
     "plus" -> Icons.Filled.Add
     "minus" -> Icons.Filled.Remove
@@ -215,5 +256,57 @@ fun sf(name: String): ImageVector = when (name) {
     "back" -> Icons.AutoMirrored.Filled.ArrowBack
     "external" -> Icons.AutoMirrored.Filled.OpenInNew
     "list" -> Icons.AutoMirrored.Outlined.FeaturedPlayList
-    else -> Icons.Filled.FitnessCenter
+    "forward.fill" -> Icons.Filled.FastForward
+    "square.grid.2x2" -> Icons.Outlined.GridView
+    "list.bullet" -> Icons.AutoMirrored.Filled.FormatListBulleted
+    "clock" -> Icons.Outlined.Schedule
+    "clock.arrow.circlepath" -> Icons.Outlined.History
+    "calendar.badge.minus" -> Icons.Outlined.EventBusy
+    "gauge.with.dots.needle.67percent" -> Icons.Outlined.Speed
+    "square.stack.3d.up" -> Icons.Outlined.Layers
+    "plus.circle" -> Icons.Outlined.AddCircleOutline
+    "circle" -> Icons.Outlined.RadioButtonUnchecked
+    "xmark.circle.fill" -> Icons.Filled.Cancel
+    "text.magnifyingglass" -> Icons.Outlined.ManageSearch
+    "exclamationmark.icloud" -> Icons.Outlined.CloudOff
+    "exclamationmark.circle" -> Icons.Outlined.ErrorOutline
+    "sync" -> Icons.Outlined.Sync
+    "battery.0percent" -> Icons.Filled.Battery0Bar
+    "battery.25percent" -> Icons.Filled.Battery2Bar
+    "battery.50percent" -> Icons.Filled.Battery3Bar
+    "battery.75percent" -> Icons.Filled.Battery5Bar
+    "battery.100percent" -> Icons.Filled.BatteryFull
+    "moon.zzz.fill" -> Icons.Filled.Bedtime
+    "bed.double.fill" -> Icons.Filled.Bed
+    "figure.arms.open" -> Icons.Filled.AccessibilityNew
+    "scope" -> Icons.Outlined.CenterFocusStrong
+    "dice.fill" -> Icons.Filled.Casino
+    "text.bubble.fill" -> Icons.AutoMirrored.Filled.Chat
+    "doc.on.clipboard" -> Icons.Outlined.ContentPaste
+    "bandage.fill" -> Icons.Filled.Healing
+    "waveform.path.ecg" -> Icons.Outlined.MonitorHeart
+    "heart.fill" -> Icons.Filled.Favorite
+    "bolt.heart.fill" -> Icons.Filled.Bolt
+    "shoeprints.fill" -> Icons.AutoMirrored.Filled.DirectionsWalk
+    "route" -> Icons.Outlined.Route
+    "lungs.fill" -> Icons.Outlined.Speed
+    "drop.fill" -> Icons.Filled.WaterDrop
+    "wind" -> Icons.Filled.Air
+    "thermometer.medium" -> Icons.Filled.Thermostat
+    "arrow.up.right" -> Icons.AutoMirrored.Filled.TrendingUp
+    "arrow.down.right" -> Icons.AutoMirrored.Filled.TrendingDown
+    "photo.badge.exclamationmark" -> Icons.Outlined.BrokenImage
+    "camera.fill" -> Icons.Filled.CameraAlt
+    "link" -> Icons.Outlined.Link
+    "lock.fill" -> Icons.Filled.Lock
+    "person.fill" -> Icons.Filled.Person
+    "crown.fill" -> Icons.Filled.WorkspacePremium
+    "wand.and.stars" -> Icons.Filled.AutoFixHigh
+    "vibration" -> Icons.Outlined.Vibration
+    "speaker.wave.2.fill" -> Icons.AutoMirrored.Filled.VolumeUp
+    "sun.max.fill" -> Icons.Filled.LightMode
+    "bell.fill" -> Icons.Filled.Notifications
+    "arrow.down.heart.fill" -> Icons.Outlined.FileDownload
+    "arrow.up.heart.fill" -> Icons.Outlined.FileUpload
+    else -> figureIcon(name) ?: Icons.Filled.FitnessCenter
 }

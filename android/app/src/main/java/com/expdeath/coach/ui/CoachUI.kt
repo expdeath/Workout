@@ -1,34 +1,29 @@
 package com.expdeath.coach.ui
 
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -36,7 +31,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -53,13 +52,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -74,6 +80,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.expdeath.coach.app.AppSheet
 import com.expdeath.coach.app.AppState
+import com.expdeath.coach.models.SavedWorkout
+import com.expdeath.coach.ui.screens.ExerciseSummary
 
 // Building blocks shared by the screens — the Compose twins of index.css's
 // .card, .label-caps, .tab-header, .pill, .chip and friends (CoachUI.swift
@@ -91,10 +99,17 @@ fun T(text: String, style: TextStyle, color: Color = Theme.text, modifier: Modif
     Text(text, style = style, color = color, modifier = modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = align)
 }
 
-/** Big uppercase title in the head font. */
+/** One line that shrinks a little before it gets cut. */
+@Composable
+fun FitText(text: String, style: TextStyle, color: Color = Theme.text, modifier: Modifier = Modifier, min: Float = 0.7f, align: TextAlign? = null) {
+    Text(text, modifier, color, TextAutoSize.StepBased(style.fontSize * min, style.fontSize, 0.5.sp), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
+}
+
+/** Big uppercase title in the head font; a long one shrinks a little before
+ *  it gets cut. */
 @Composable
 fun Title(text: String, size: Float, color: Color = Theme.text, modifier: Modifier = Modifier, maxLines: Int = 2, tracking: Float = 0.5f) {
-    Text(text.uppercase(), style = Theme.head(size, FontWeight.Bold).copy(letterSpacing = tracking.sp), color = color, modifier = modifier, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    Text(text.uppercase(), modifier, color, TextAutoSize.StepBased((size * 0.7f).sp, size.sp, 0.5.sp), style = Theme.head(size, FontWeight.Bold).copy(letterSpacing = tracking.sp), maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 fun Modifier.tap(onClick: () -> Unit): Modifier = this.clickable(interactionSource = MutableInteractionSource(), indication = null, onClick = onClick)
@@ -127,15 +142,17 @@ fun SectionHead(title: String, trailing: String? = null, trailingColor: Color = 
     }
 }
 
-/** A 44dp tap target around an icon. */
+/** A 44dp tap target around an icon, with its word under it when it has one. */
 @Composable
-fun CIconButton(icon: String, label: String, color: Color = Theme.muted, size: Dp = 20.dp, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.size(width = 40.dp, height = 44.dp).clip(CircleShape)
+fun CIconButton(icon: String, label: String, color: Color = Theme.muted, size: Dp = 20.dp, enabled: Boolean = true, modifier: Modifier = Modifier, word: String = "", onClick: () -> Unit) {
+    val tint = if (enabled) color else Theme.dim.copy(alpha = 0.5f)
+    Column(
+        modifier.defaultMinSize(minWidth = 42.dp, minHeight = 44.dp).clip(RoundedCornerShape(if (word.isEmpty()) 22.dp else Theme.radiusSm))
             .clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(sf(icon), null, tint = if (enabled) color else Theme.dim.copy(alpha = 0.5f), modifier = Modifier.size(size))
+        Icon(sf(icon), null, tint = tint, modifier = Modifier.size(size))
+        if (word.isNotEmpty()) Caption(word, tint, 10.5f)
     }
 }
 
@@ -154,21 +171,25 @@ fun GlassCircleButton(icon: String, label: String, color: Color = Theme.text, on
     ) { Icon(sf(icon), null, tint = color, modifier = Modifier.size(22.dp)) }
 }
 
-/** Top bar of the five tab screens, pinned in glass: COACH • TITLE, then a
+/** A button in a glass bar: an icon and its word. */
+@Composable
+fun BarButton(icon: String, word: String, label: String = word, color: Color = Theme.text, onClick: () -> Unit) {
+    BarIcon(icon, word, color, Modifier.clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = label }.padding(horizontal = 9.dp, vertical = 5.dp))
+}
+
+/** Top bar of the five tab screens, pinned in glass: the title, then a
  *  glass group with search, the coach and notifications, and the avatar. */
 @Composable
 fun TabHeader(app: AppState, title: String, reserve: Boolean = true) {
     PinnedBar(reserve) {
-        CapsText("COACH", Theme.amberText, 13f)
-        Box(Modifier.padding(horizontal = 6.dp).size(4.dp).clip(CircleShape).background(Theme.amber.copy(alpha = 0.5f)))
-        Title(title, 24f, maxLines = 1, tracking = 1f, modifier = Modifier.weight(1f))
-        Row(Modifier.glass().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            CIconButton("magnifyingglass", "Search", Theme.amberText) { app.sheet = AppSheet.Search }
-            CIconButton("bubble.left", "Ask the coach", Theme.amberText) { app.openCoach() }
+        Title(title, 28f, maxLines = 1, tracking = 1f, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        Row(Modifier.glass().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarButton("magnifyingglass", "Search") { app.sheet = AppSheet.Search }
+            BarButton("bubble.left", "Coach", "Ask the coach") { app.openCoach() }
             val unread = app.unreadNotifications
             Box {
-                CIconButton("bell", if (unread > 0) "Notifications, $unread new" else "Notifications", Theme.amberText) { app.sheet = AppSheet.Notifications }
-                if (unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = (-9).dp, y = 11.dp).size(7.dp).clip(CircleShape).background(Theme.red))
+                BarButton("bell", "Alerts", if (unread > 0) "Notifications, $unread new" else "Notifications") { app.sheet = AppSheet.Notifications }
+                if (unread > 0) Box(Modifier.align(Alignment.TopCenter).offset(x = 7.dp, y = 5.dp).size(8.dp).clip(CircleShape).background(Theme.amber))
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -190,11 +211,11 @@ fun Avatar(name: String, size: Dp = 32.dp) {
 /** Pushed screens, pinned in glass: back, uppercase title, optional
  *  trailing action. */
 @Composable
-fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, trailingIcon: String? = null, trailingLabel: String = "", trailingAction: (() -> Unit)? = null) {
+fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, trailingIcon: String? = null, trailingWord: String = "", trailingLabel: String = trailingWord, trailingAction: (() -> Unit)? = null) {
     PinnedBar {
         if (onBack != null) { BackButton(onClick = onBack); Spacer(Modifier.width(10.dp)) }
         Title(title, 24f, maxLines = 1, tracking = 0.8f, modifier = Modifier.weight(1f))
-        if (trailingIcon != null && trailingAction != null) GlassCircleButton(trailingIcon, trailingLabel, Theme.amberText, trailingAction)
+        if (trailingIcon != null && trailingAction != null) Row(Modifier.glass().padding(horizontal = 4.dp, vertical = 2.dp)) { BarButton(trailingIcon, trailingWord, trailingLabel, onClick = trailingAction) }
     }
 }
 
@@ -215,15 +236,6 @@ fun StatusPill(text: String, color: Color = Theme.green, dot: Boolean = true) {
     ) {
         if (dot) Box(Modifier.size(6.dp).clip(CircleShape).background(color))
         CapsText(text, color, 12f)
-    }
-}
-
-/** Centered big number over a caps label (Today's three stats). */
-@Composable
-fun StatBlock(value: String, label: String, color: Color = Theme.text, modifier: Modifier = Modifier) {
-    Column(modifier.panel().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(value, style = Theme.head(38f, FontWeight.Bold), color = color, maxLines = 1)
-        CapsText(label, Theme.muted, 11f)
     }
 }
 
@@ -262,16 +274,100 @@ fun SegmentedTabs(options: List<Pair<String, String>>, value: String, onChange: 
 /** The light catching the top edge of a glass shape. */
 val rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.04f)))
 
-/** Square launcher tile: icon well over a caps label. */
+/** Square launcher tile: the picture and the word that names it. */
 @Composable
-fun LaunchTile(icon: String, label: String, tint: Color = Theme.amberText, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun LaunchTile(icon: String, word: String, label: String = word, tint: Color = Theme.amberText, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        modifier.panel().clickable(onClick = onClick).padding(vertical = 12.dp).semantics { contentDescription = label },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.heightIn(min = 64.dp).panel().clickable(onClick = onClick).semantics { contentDescription = label }.padding(vertical = 8.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
-        IconWell(icon, tint)
-        CapsText(label, Theme.textBody, 11f)
+        Icon(sf(icon), null, tint = tint, modifier = Modifier.size(26.dp))
+        Caption(word, Theme.textBody)
     }
+}
+
+/** A round glass button on a card: an icon, and its word inside when there
+ *  is one (sized with the button, not with the system's text). */
+@Composable
+fun RoundIconButton(icon: String, label: String, size: Dp = 46.dp, color: Color = Theme.amberText, word: String = "", modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.06f)).border(1.dp, rimBrush, CircleShape)
+            .clickable(onClick = onClick).semantics { contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(sf(icon), null, tint = color, modifier = Modifier.size(size * if (word.isEmpty()) 0.46f else 0.38f))
+        if (word.isNotEmpty()) Caption(word, Theme.textBody, size.value * 0.19f / LocalDensity.current.fontScale)
+    }
+}
+
+/** A workout as a picture: the muscles it works lit up on a body, its name
+ *  and a few icons. `list` can be unfolded with the chevron. */
+@Composable
+fun WorkoutCard(
+    name: String,
+    /** names, for the picture */
+    exercises: List<String>,
+    list: List<SavedWorkout.Exercise> = emptyList(),
+    color: Color = Theme.amber,
+    badges: @Composable () -> Unit = {},
+    corner: @Composable () -> Unit = {},
+    actions: @Composable () -> Unit = {},
+) {
+    var open by remember(name) { mutableStateOf(false) }
+    CoachCard(Modifier.animateContentSize(), padding = 14.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            WorksPair(exercises, 136.dp, color)
+            Column(Modifier.weight(1f).heightIn(min = 136.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Title(name, 24f, modifier = Modifier.weight(1f).padding(top = 4.dp))
+                    corner()
+                }
+                Wrap(12.dp, 8.dp) { badges() }
+                Spacer(Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    if (list.isNotEmpty()) Row(
+                        Modifier.weight(1f).height(40.dp).tap { open = !open }.semantics { contentDescription = if (open) "Hide the exercises" else "Show the ${list.size} exercises" },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(sf("list.bullet"), null, tint = Theme.muted, modifier = Modifier.size(18.dp))
+                        T("${list.size}", Theme.head(17f, FontWeight.Bold), Theme.muted)
+                        Caption("exercises", modifier = Modifier.weight(1f, fill = false))
+                        Chevron(open, size = 16.dp)
+                    } else Fill()
+                    actions()
+                }
+            }
+        }
+        if (open) ExerciseSummary(list)
+    }
+}
+
+/** ⋯ — a card's other actions, out of the way: label, icon, action. The
+ *  last one can be a destructive one. */
+@Composable
+fun MoreMenu(label: String, items: List<Triple<String, String, () -> Unit>>, dangerLast: Boolean = false) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        CIconButton("ellipsis", label) { open = true }
+        DropdownMenu(open, { open = false }, containerColor = Theme.bgHigh, shape = RoundedCornerShape(18.dp)) {
+            items.forEachIndexed { i, (word, icon, act) ->
+                val color = if (dangerLast && i == items.lastIndex) Theme.red else Theme.text
+                DropdownMenuItem({ T(word, Theme.body(16f), color) }, { open = false; act() }, leadingIcon = { Icon(sf(icon), null, tint = color, modifier = Modifier.size(20.dp)) })
+            }
+        }
+    }
+}
+
+/** One question before something can't be undone. */
+@Composable
+fun ConfirmDialog(title: String, action: String, onDismiss: () -> Unit, text: String = "", onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismiss, { TextButtonC(action, Theme.red, Theme.body(16f, FontWeight.SemiBold)) { onDismiss(); onConfirm() } },
+        dismissButton = { TextButtonC("Cancel", Theme.muted, Theme.body(16f)) { onDismiss() } },
+        title = { T(title, Theme.body(18f, FontWeight.SemiBold)) },
+        text = if (text.isEmpty()) null else ({ T(text, Theme.body(14.5f), Theme.muted) }),
+        containerColor = Theme.bgHigh, shape = RoundedCornerShape(24.dp),
+    )
 }
 
 /** `.chip` — small pill button. */
@@ -292,7 +388,7 @@ fun SettingsRow(icon: String, title: String, subtitle: String? = null, tint: Col
     ) {
         IconWell(icon, tint)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            T(title, Theme.body(16f, FontWeight.Medium), maxLines = 1)
+            FitText(title, Theme.body(16f, FontWeight.Medium))
             if (!subtitle.isNullOrEmpty()) T(subtitle, Theme.meta(13f), Theme.muted, maxLines = 1)
         }
         trailing?.invoke()
@@ -430,7 +526,7 @@ fun BigButton(text: String, modifier: Modifier = Modifier, danger: Boolean = fal
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(sf(icon), null, tint = if (danger) Color.White else Theme.onAmber, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)) }
-        Text(text.uppercase(), style = Theme.head(20f, FontWeight.Bold).copy(letterSpacing = 1.4.sp), color = if (danger) Color.White else Theme.onAmber, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(text.uppercase(), Theme.head(20f, FontWeight.Bold).copy(letterSpacing = 1.4.sp), if (danger) Color.White else Theme.onAmber)
     }
 }
 
@@ -482,7 +578,7 @@ fun SegGroup(options: List<Pair<String, String>>, value: String, columns: Int? =
                             .clickable { onChange(v) }.padding(vertical = if (wrap) 11.dp else 13.dp, horizontal = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(label, style = Theme.body(if (wrap) 14f else 15f, if (on) FontWeight.Bold else FontWeight.Normal), color = if (on) Theme.amberText else Theme.textBody, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        FitText(label, Theme.body(if (wrap) 14f else 15f, if (on) FontWeight.Bold else FontWeight.Normal), if (on) Theme.amberText else Theme.textBody)
                     }
                 }
                 repeat(n - row.size) { Spacer(Modifier.weight(1f)) }
@@ -509,13 +605,14 @@ fun ErrorBox(text: String, modifier: Modifier = Modifier) {
     Text(text, style = Theme.body(13.5f), color = Theme.red, modifier = modifier.fillMaxWidth().panel(Theme.redBg, Theme.red).padding(12.dp))
 }
 
-/** Amber 1…10 slider (energy, RPE). */
+/** 1…10 slider (energy, effort). */
 @Composable
-fun StepSlider(value: Int, range: IntRange = 1..10, onChange: (Int) -> Unit) {
+fun StepSlider(value: Int, range: IntRange = 1..10, color: Color = Theme.amber, label: String = "", modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
     Slider(
         value = value.toFloat(), onValueChange = { onChange(Math.round(it)) },
         valueRange = range.first.toFloat()..range.last.toFloat(), steps = range.last - range.first - 1,
-        colors = SliderDefaults.colors(thumbColor = Theme.amber, activeTrackColor = Theme.amber, inactiveTrackColor = Theme.bgHigh, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+        modifier = modifier.semantics { if (label.isNotEmpty()) contentDescription = label; stateDescription = "$value of ${range.last}" },
+        colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = Theme.bgHigh, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
     )
 }
 
@@ -528,8 +625,16 @@ fun ToggleRow(title: String, sub: String?, on: Boolean, onChange: (Boolean) -> U
             if (!sub.isNullOrEmpty()) T(sub, Theme.meta(12.5f), Theme.muted)
         }
         Spacer(Modifier.width(10.dp))
-        Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Theme.amber, checkedThumbColor = Theme.onAmber, uncheckedTrackColor = Theme.bgHigh, uncheckedThumbColor = Theme.muted, uncheckedBorderColor = Theme.borderDim))
+        CoachSwitch(on, title, onChange)
     }
+}
+
+@Composable
+fun CoachSwitch(on: Boolean, label: String, onChange: (Boolean) -> Unit) {
+    Switch(
+        on, onChange, Modifier.semantics { contentDescription = label },
+        colors = SwitchDefaults.colors(checkedTrackColor = Theme.amber, checkedThumbColor = Theme.onAmber, uncheckedTrackColor = Theme.bgHigh, uncheckedThumbColor = Theme.muted, uncheckedBorderColor = Theme.borderDim),
+    )
 }
 
 /** − n + stepper (SwiftUI Stepper). */

@@ -27,6 +27,7 @@ object Calories {
 
     /** Estimated calories burned for one session. */
     fun estimate(s: Session, bodyKg: Double = defaultBodyKg): Int {
+        s.kcal?.let { return it } // measured
         val type = s.plan.sessionType
         if (type.isEmpty() || type == "Rest Day") return 0
         val met = metBySessionType[type] ?: defaultMet

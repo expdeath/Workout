@@ -1,6 +1,23 @@
 package com.expdeath.coach.app
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.net.Uri
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.metadata.Device
+import androidx.health.connect.client.records.metadata.Metadata
+import androidx.health.connect.client.units.Energy
+import androidx.health.connect.client.units.Length
+import com.expdeath.coach.BuildConfig
 import com.expdeath.coach.account.Account
 import com.expdeath.coach.models.Checkin
 import com.expdeath.coach.models.FinishInfo
@@ -13,10 +30,16 @@ import com.expdeath.coach.models.Workouts
 import com.expdeath.coach.models.toJson
 import com.expdeath.coach.persistence.AIConsent
 import com.expdeath.coach.persistence.LocalStore
+import com.expdeath.coach.persistence.MediaStore
 import com.expdeath.coach.stats.Helpers
 import com.expdeath.coach.stats.fmt
 import com.expdeath.coach.stats.rounded
 import com.expdeath.coach.sync.Cloud
+import com.expdeath.coach.sync.HealthConnectSync
+import com.expdeath.coach.sync.HealthWorkouts
+import com.expdeath.coach.sync.WorkoutMatch
+import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.sin
 
@@ -103,6 +126,10 @@ object DebugSeed {
         // today's Watch row → check-in shows "Watch data loaded" with details open
         LocalStore.mergeHealth(HealthRow(Helpers.todayStr(), hrv = 52.0, rhr = 57.0, raw = "Sleep 7h10m · HRV 52 · RHR 57 · Steps 8400"))
         if (intent.getStringExtra("COACH_DEBUG_RICH") == "1") seedRich()
+        // `COACH_DEBUG_PHOTO=1`: a form photo on the first exercise
+        if (intent.getStringExtra("COACH_DEBUG_PHOTO") == "1") seedPhoto()
+        // `COACH_DEBUG_IMPORTED=900`: years of workouts from Health Connect, to see that the app stays quick
+        intent.getStringExtra("COACH_DEBUG_IMPORTED")?.toIntOrNull()?.let(::seedImported)
         return start
     }
 
@@ -138,5 +165,54 @@ object DebugSeed {
             LocalStore.mergeHealth(HealthRow(Helpers.daysAgoStr(d), hrv = 48 + 6 * wave, rhr = 58 - 2 * wave, sleepH = 7 + 0.6 * wave, weightKg = 78 - (30 - d) * 0.05))
         }
         LocalStore.mergeHealth(HealthRow(Helpers.todayStr(), hrv = 56.0, rhr = 55.0, sleepH = 7.6))
+    }
+
+    private fun seedPhoto() {
+        val b = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply {
+            drawColor(android.graphics.Color.DKGRAY)
+            drawOval(150f, 250f, 450f, 550f, Paint().apply { color = 0xFFFF9500.toInt() })
+        }
+        val f = File(CoachApplication.context.cacheDir, "debug-photo.jpg")
+        f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+        MediaStore.put("flat dumbbell press", Uri.fromFile(f), isVideo = false)
+    }
+
+    private fun seedImported(n: Int) {
+        val kinds = listOf("Run" to "Running", "Walk" to "Walking (cardio)", "Strength" to "Strength training")
+        for (d in 1..n) {
+            val start = (Helpers.noonDate(Helpers.daysAgoStr(d)) ?: Instant.now()).minusSeconds(5 * 3600L).toEpochMilli()
+            val (type, name) = kinds[d % 3]
+            LocalStore.seed(WorkoutMatch.session(WorkoutMatch.Item(
+                uid = "$d", start = start, end = start + 1_900_000, minutes = 31.0, type = type, name = name,
+                km = if (type == "Strength") null else 4.2, kcal = 310.0, heartRate = 128.0, source = "Samsung Health",
+            )))
+        }
+    }
+
+    /** `COACH_DEBUG_HEALTH=1`: days and workouts "from another app" in Health
+     *  Connect — a run, a training that is already in COACH (three days ago
+     *  with COACH_DEBUG_RICH) and a swim from last year. src/debug's
+     *  manifest has the extra write permissions; grant them with adb. */
+    suspend fun seedHealth(intent: Intent?) {
+        if (!BuildConfig.DEBUG || intent?.getStringExtra("COACH_DEBUG_HEALTH") != "1") return
+        fun at(back: Int, hour: Double): Instant = LocalDate.now().minusDays(back.toLong()).atStartOfDay(Helpers.zone).toInstant().plusSeconds((hour * 3600).toLong())
+        fun meta(id: String) = Metadata.autoRecorded(Device(Device.TYPE_WATCH, "Samsung", "Galaxy Watch"), HealthWorkouts.DEBUG_PREFIX + id, 1)
+        fun offset(t: Instant) = Helpers.zone.rules.getOffset(t)
+        val out = ArrayList<Record>()
+        fun workout(id: String, type: Int, start: Instant, min: Long, kcal: Double, bpm: Long, km: Double? = null) {
+            val end = start.plusSeconds(min * 60)
+            out += ExerciseSessionRecord(start, offset(start), end, offset(end), meta(id), type)
+            out += ActiveCaloriesBurnedRecord(start, offset(start), end, offset(end), Energy.kilocalories(kcal), meta("$id-kcal"))
+            out += HeartRateRecord(start, offset(start), end, offset(end), (0 until min).map { HeartRateRecord.Sample(start.plusSeconds(it * 60), bpm + it % 3 - 1) }, meta("$id-hr"))
+            if (km != null) out += DistanceRecord(start, offset(start), end, offset(end), Length.kilometers(km), meta("$id-km"))
+        }
+        workout("run", ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, at(2, 7.0), 31, 320.0, 152, 5.2)
+        workout("gym", ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING, at(3, 18.0), 68, 410.0, 118, 0.6)
+        workout("swim", ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL, at(400, 9.0), 40, 380.0, 134, 1.5)
+        for ((back, n) in listOf(2 to 8000L, 45 to 9100L, 500 to 6000L)) out += StepsRecord(at(back, 9.0), offset(at(back, 9.0)), at(back, 10.0), offset(at(back, 10.0)), n, meta("steps$back"))
+        for (back in listOf(4, 44)) out += SleepSessionRecord(at(back, -1.0), offset(at(back, -1.0)), at(back, 6.5), offset(at(back, 6.5)), meta("sleep$back"))
+        out += HeartRateVariabilityRmssdRecord(at(44, 3.0), offset(at(44, 3.0)), 47.0, meta("hrv44"))
+        try { HealthConnectSync.client.insertRecords(out) } catch (e: Exception) { android.util.Log.w("COACH", "health seed: $e") }
     }
 }

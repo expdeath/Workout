@@ -23,6 +23,8 @@ data class HealthRow(
     override val source: RawSource? = null,
 ) : RawPreserving {
 
+    val hasMetrics: Boolean get() = listOf(hrv, rhr, steps, sleepH, weightKg, respRate, wristC, vo2max, kcal, exerciseMin, distKm, spo2).any { it != null }
+
     /** `this` with every metric `patch` carries copied over (mergeHealth). */
     fun patchedWith(patch: HealthRow): HealthRow = copy(
         hrv = patch.hrv ?: hrv, rhr = patch.rhr ?: rhr, steps = patch.steps ?: steps, sleepH = patch.sleepH ?: sleepH,

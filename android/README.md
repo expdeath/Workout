@@ -16,7 +16,7 @@ matching Swift file does", and behind that "whatever the matching JS file does".
 | Firestore codec (identical documents) | `sync/FirestoreCodec.kt` | `Sync/FirestoreCodec.swift` |
 | Firestore + Google sign-in + allowlist | `sync/Cloud.kt`, `account/Account.kt` | `Sync/Cloud.swift`, `Account/Account.swift` |
 | GitHub backup + Watch inbox drain | `sync/GitHubSync.kt` | `Sync/GitHubSync.swift` |
-| Health data | `sync/HealthConnectSync.kt` | `Sync/HealthKitSync.swift` |
+| Health data, workouts both ways | `sync/HealthConnectSync.kt`, `sync/HealthWorkouts.kt`, `sync/WorkoutMatch.kt` | `Sync/HealthKitSync.swift`, `Sync/HealthWorkouts.swift` |
 | Stats / progression / dashboard / calories | `stats/` | `Stats/` |
 | Gemini client + long-term context | `ai/` | `AI/` |
 | COACH Pro (RevenueCat, Google Play) | `account/Subscriptions.kt` | `Account/Subscriptions.swift` |
@@ -24,6 +24,7 @@ matching Swift file does", and behind that "whatever the matching JS file does".
 | App state machine | `app/AppState.kt` | `App/AppState.swift` |
 | Every screen and sheet | `ui/screens/` | `Screens/` |
 | Charts (line, bar, heatmap) | `ui/Charts.kt` (Canvas) | `Components/Charts.swift` (Swift Charts) |
+| Pictures instead of words: body map, faces | `figure/` (shared with the watch), `ui/BodyMap.kt`, `ui/Pictures.kt` | `Components/BodyMap.swift`, `Components/Pictures.swift` |
 | Rest-timer alerts | `app/RestAlarmReceiver.kt` | `UNUserNotificationCenter` in `WorkoutView.swift` |
 | Debug seed (offline screenshots) | `app/DebugSeed.kt` | `App/DebugSeed.swift` |
 | Unit tests | `app/src/test/` (JUnit, every iOS unit test ported) | `CoachAppTests/` |
@@ -36,6 +37,10 @@ matching Swift file does", and behind that "whatever the matching JS file does".
   platform: HRV is RMSSD (Health Connect has no SDNN), and there is no
   wrist-temperature reading. The watch's own app (Fitbit, Samsung Health,
   Garmin Connect, Pixel Watch…) has to share its data with Health Connect.
+  Workouts go both ways like on the iPhone. Only the last 30 days are readable
+  until the user also allows past data, which Health Connect asks on a second
+  screen; the daily totals only count apps allowed on its own screen, so grant
+  access by hand on an emulator (`adb pm grant` leaves them empty).
 - **Credential Manager** for Google sign-in (the Android replacement for the
   Google Sign-In SDK).
 - **Rest timer:** an `AlarmManager` alarm posts the "Rest over — GO"
@@ -56,14 +61,16 @@ owns the workout; the watch sends commands over the Wear OS Data Layer.
 - Same application id as the phone app (`com.expdeath.coach`) and **the same
   signing key**, or the Data Layer won't connect them. Publish both from one
   Play listing (the watch build is uploaded as a Wear OS form factor).
-- `watchlink/` is the protocol both apps share (pure Kotlin, JVM-tested).
-- Health Connect now also asks for skin temperature (read) and exercise /
-  energy / heart-rate (write, for watch workouts only). Play Console's
-  Health Connect declaration needs those listed.
+- `watchlink/` is the protocol both apps share (pure Kotlin, JVM-tested);
+  `figure/` the pictures they share.
+- Filing a watch workout in Health Connect also takes the energy and
+  heart-rate write permissions. Only debug builds declare them until 1.1;
+  Play Console's Health Connect declaration needs them listed then.
 
 ```sh
 ./gradlew :wear:assembleDebug :watchlink:testDebugUnitTest
 # Wear OS 6 emulator (AVD Wear_OS_6_Round), canned states without a phone:
+# workout superset cardio check rest over all done idle start
 adb shell am start -n com.expdeath.coach/com.expdeath.coach.wear.WatchActivity --es COACH_DEBUG_SEED workout
 ```
 
@@ -138,7 +145,7 @@ AI-consent screen first.
 - Build: `./gradlew :app:bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`.
   Bump `versionCode` in `app/build.gradle.kts` for every upload.
 - Store builds (`release`) leave out GitHub backup (`BuildConfig.GITHUB_BACKUP`)
-  and the Wear OS app's phone UI + Health Connect write permissions
+  and the Wear OS app's phone UI + its Health Connect write permissions
   (`BuildConfig.WATCH_APP`, 1.1). App Check uses Play Integrity in release,
   the debug provider in debug; Crashlytics uploads the R8 mapping on release builds.
 - Look: Liquid Glass via Haze 2.3 (`ui/Glass.kt`, needs compileSdk 37.1+).

@@ -6,6 +6,7 @@ import com.expdeath.coach.models.JSONValue
 import com.expdeath.coach.models.Plan
 import com.expdeath.coach.models.SavedWorkout
 import com.expdeath.coach.models.Session
+import com.expdeath.coach.models.forCoach
 import com.expdeath.coach.models.Workouts
 import com.expdeath.coach.models.parseDouble
 import com.expdeath.coach.models.parseInt
@@ -279,7 +280,7 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
 
     fun buildUserMessage(checkin: Checkin, history: List<Session>, healthLog: List<HealthRow> = emptyList(), template: SavedWorkout? = null): String {
         val settings = LocalStore.backup.aiSettings
-        val recent = history.takeLast(6)
+        val recent = history.forCoach.takeLast(6)
         val histText = if (recent.isEmpty())
             "No logged sessions yet in this app. Treat as a fresh start — use the base workout database, moderate volume, and ask nothing (choose sensibly)."
         else recent.joinToString("\n") { sessionLogLine(it) }
@@ -525,7 +526,7 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
 
     suspend fun askCoach(messages: List<ChatMessage>, history: List<Session> = emptyList(), todayPlan: Session? = null, healthLog: List<HealthRow> = emptyList(), focusSession: Session? = null): String {
         if (!Cloud.aiReady) throw GeminiError.NoApiKey()
-        val recent = history.takeLast(3).joinToString("; ") { h ->
+        val recent = history.forCoach.takeLast(3).joinToString("; ") { h ->
             "${h.date} ${h.plan.sessionType} RPE ${h.fin?.rpe?.toString() ?: "?"}${if (h.fin?.pain?.isNotEmpty() == true) " pain: ${h.fin.pain}" else ""}"
         }
         val plan = todayPlan?.let { t ->
@@ -610,7 +611,7 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
         }
         Stats.fatigueSignal(history)?.let { recovery.add(it) }
 
-        val recent = history.takeLast(3).joinToString("; ") { "${it.date} ${it.plan.sessionType} RPE ${it.fin?.rpe?.toString() ?: "?"}" }
+        val recent = history.forCoach.takeLast(3).joinToString("; ") { "${it.date} ${it.plan.sessionType} RPE ${it.fin?.rpe?.toString() ?: "?"}" }
         val equipment = LocalStore.backup.aiSettings.equipment.trim()
         val targets = Stats.progressionTargets(history)
 
@@ -683,7 +684,7 @@ Keep "why" under 10 words. Anchor any suggestedWeight on the logged history — 
             val done = (session.log.getOrNull(i) ?: emptyList()).filter { it.isLogged }.joinToString(", ") { it.formatted }
             "${ex.name} [${done.ifEmpty { "skipped" }}]"
         }.joinToString("; ")
-        val prev = history.takeLast(3).joinToString("; ") { "${it.date} ${it.plan.sessionType} RPE ${it.fin?.rpe?.toString() ?: "?"}" }
+        val prev = history.forCoach.takeLast(3).joinToString("; ") { "${it.date} ${it.plan.sessionType} RPE ${it.fin?.rpe?.toString() ?: "?"}" }
         val fin = session.fin
         val msg = "The athlete just finished today's session. Give a debrief: EXACTLY 2 short sentences — one on what went well, one on what you'll adjust next time. Plain text, no markdown, max 45 words total. Direct, no hype.\n\n" +
             "TODAY (${session.date}, ${session.plan.sessionType}): $sets\n" +

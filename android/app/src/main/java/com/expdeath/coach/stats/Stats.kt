@@ -14,8 +14,10 @@ import com.expdeath.coach.models.parseDouble
 import com.expdeath.coach.models.parseInt
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.max
+import kotlinx.serialization.json.put
 
 /** Pure training-history math — full port of src/utils/stats.js (and
  *  Stats.swift). Feeds the AI prompt builder (progression targets, health
@@ -29,16 +31,21 @@ object Stats {
     // ── Regex helper (JS's `re.exec(t)` capture groups) ──────────────
 
     /** Capture groups (index 0 = whole match) for the first match, or null. */
-    fun firstMatch(pattern: String, text: String, caseInsensitive: Boolean = true): List<String?>? {
-        val re = try {
+    fun firstMatch(pattern: String, text: String, caseInsensitive: Boolean = true): List<String?>? =
+        regex(pattern, caseInsensitive)?.find(text)?.groups?.map { it?.value }
+
+    /** Compiled once per pattern: which muscles an exercise works is asked
+     *  for every exercise of every session. */
+    private val regexes = ConcurrentHashMap<String, Regex>()
+
+    private fun regex(pattern: String, caseInsensitive: Boolean): Regex? = try {
+        regexes.getOrPut((if (caseInsensitive) "i" else "c") + pattern) {
             if (caseInsensitive) Regex(pattern, RegexOption.IGNORE_CASE) else Regex(pattern)
-        } catch (_: Exception) { return null }
-        val m = re.find(text) ?: return null
-        return m.groups.map { it?.value }
-    }
+        }
+    } catch (_: Exception) { null }
 
     private fun testRegex(pattern: String, text: String, caseInsensitive: Boolean = true) =
-        firstMatch(pattern, text, caseInsensitive) != null
+        regex(pattern, caseInsensitive)?.containsMatchIn(text) == true
 
     // ── Dates ────────────────────────────────────────────────────────
 
@@ -434,21 +441,7 @@ object Stats {
 
     // ── Muscle-group tagging ─────────────────────────────────────────
 
-    private val muscleRules: List<Pair<String, String>> = listOf(
-        "Cardio" to """bike|cycling|treadmill|stair|elliptical|jump rope|sprint|incline walk|\berg\b|swim|\brun(?:ning)?\b|\bjogg?(?:ing)?\b|\brower\b|row(?:ing)?\s*machine|cross[- ]?trainer|air ?dyne|assault ?bike|brisk walk|walking pad|\bhike\b|hiking|\bruck(?:ing)?\b|\bcardio\b""",
-        "Core" to """plank|crunch|\babs?\b|core|russian|leg raise|knee raise|dead bug|pallof|rollout|woodchop""",
-        "Legs" to """squat|\bleg\b|lunge|calf|hamstring|quad|glute|hip thrust|\brdl\b|romanian|adductor|abductor|step[- ]?up|nordic|kettlebell swing|\bkb swing\b""",
-        "Back" to """\brows?\b|rowing|pulldown|pull[- ]?down|pull[- ]?up|chin[- ]?up|\blats?\b|deadlift|shrug|back extension|face pull|hyperextension""",
-        "Shoulders" to """shoulder|overhead|\bohp\b|lateral raise|side raise|rear delt|delt|arnold|military|upright""",
-        "Chest" to """bench|chest|\bpecs?\b|\bfly\b|flye|dips?\b|push[- ]?up|crossover|incline.*press""",
-        "Arms" to """curl|tricep|bicep|pushdown|push[- ]?down|extension|skull|hammer|preacher|kickback|forearm|wrist""",
-    )
-
-    fun muscleGroupOf(name: String?): String {
-        val n = name ?: ""
-        for ((group, pattern) in muscleRules) if (testRegex(pattern, n)) return group
-        return "Other"
-    }
+    fun muscleGroupOf(name: String?): String = Muscles.groupOf(name)
 
     fun isCardio(name: String?) = muscleGroupOf(name) == "Cardio"
 

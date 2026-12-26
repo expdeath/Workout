@@ -50,7 +50,7 @@ class LenientDecodingTest {
         val plan = Plan.fromJson(json("""{"sessionType":"Push","exercises":[{"name":"Bench Press","sets":3,"reps":"8-10"}],"estTimeMin":50}"""))!!
         assertEquals("Push", plan.sessionType); assertEquals(1, plan.exercises.size)
         assertEquals("Session chosen from your check-in and recent log.", plan.reasoning)
-        assertEquals(50, plan.recoveryScore)
+        assertNull("a score nobody gave isn't made up", plan.recoveryScore)
     }
 
     @Test fun restDayAllowsEmptyExercises() {

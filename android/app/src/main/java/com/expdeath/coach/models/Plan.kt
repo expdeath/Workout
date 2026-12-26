@@ -85,7 +85,7 @@ data class Plan(
             return Plan(
                 sessionType = c.lenientString("sessionType") ?: "",
                 title = c.lenientString("title") ?: "",
-                recoveryScore = c.lenientInt("recoveryScore")?.coerceIn(0, 100) ?: 50,
+                recoveryScore = c.lenientInt("recoveryScore")?.coerceIn(0, 100), // none = nobody scored it
                 reasoning = c.lenientString("reasoning") ?: "Session chosen from your check-in and recent log.",
                 warmup = c.lenientStrings("warmup") ?: emptyList(),
                 exercises = c.lenientList("exercises", Exercise::fromJson) ?: emptyList(),

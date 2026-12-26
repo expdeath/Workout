@@ -51,18 +51,19 @@ import com.expdeath.coach.ui.Chip
 import com.expdeath.coach.ui.CoachCard
 import com.expdeath.coach.ui.CoachScreen
 import com.expdeath.coach.ui.CoachTextField
+import com.expdeath.coach.ui.EffortSlider
 import com.expdeath.coach.ui.ErrorBox
+import com.expdeath.coach.ui.ExercisePicture
 import com.expdeath.coach.ui.Fill
+import com.expdeath.coach.ui.IconLabel
 import com.expdeath.coach.ui.QLabel
 import com.expdeath.coach.ui.ScreenHeader
 import com.expdeath.coach.ui.SegGroup
 import com.expdeath.coach.ui.SetField
-import com.expdeath.coach.ui.StepSlider
 import com.expdeath.coach.ui.T
 import com.expdeath.coach.ui.TextButtonC
 import com.expdeath.coach.ui.Theme
 import com.expdeath.coach.ui.VGap
-import com.expdeath.coach.ui.IconLabel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -140,7 +141,7 @@ fun AddPastScreen(app: AppState) {
             SegGroup(listOf("1" to "Yesterday", "2" to "2 days ago", "3" to "3 days ago"), listOf("1", "2", "3").firstOrNull { Helpers.daysAgoStr(it.toInt()) == date } ?: "") {
                 date = Helpers.daysAgoStr(it.toIntOrNull() ?: 1)
             }
-            TextButtonC("Other day…", Theme.muted, Theme.body(15f), modifier = Modifier.padding(top = 8.dp)) { picking = true }
+            Box(Modifier.padding(top = 4.dp).clickable { picking = true }.padding(vertical = 10.dp)) { IconLabel("calendar", "Other day", Theme.amberText, Theme.body(15f, FontWeight.Medium), 18.dp) }
 
             QLabel("Type")
             SegGroup(pastTypes.map { it to it }, sessionType, 3) { sessionType = it }
@@ -161,7 +162,10 @@ fun AddPastScreen(app: AppState) {
             exercises.forEachIndexed { exI, ex ->
                 val mode = Stats.logMode(ex.name, sessionType)
                 CoachCard(Modifier.padding(bottom = 10.dp)) {
-                    CoachTextField(ex.name, { v -> setEx(exI) { it.copy(name = v) } }, "Exercise", Modifier.onFocusChanged { if (it.isFocused) nameFocus = exI })
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ExercisePicture(ex.name, sessionType)
+                        CoachTextField(ex.name, { v -> setEx(exI) { it.copy(name = v) } }, "Exercise", Modifier.weight(1f).onFocusChanged { if (it.isFocused) nameFocus = exI })
+                    }
                     if (nameFocus == exI) {
                         val matches = suggestions(ex.name)
                         if (matches.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -208,8 +212,8 @@ fun AddPastScreen(app: AppState) {
                 SetField(durationMin, "min") { durationMin = Helpers.cleanTime(it) }
                 T("min", Theme.meta(13f), Theme.muted)
             }
-            QLabel("Effort (RPE)", "$rpe/10")
-            StepSlider(rpe) { rpe = it }
+            VGap(20.dp)
+            EffortSlider(rpe) { rpe = it }
             CoachTextField(feedback, { feedback = it }, "Notes", Modifier.padding(top = 8.dp))
             if (error.isNotEmpty()) ErrorBox(error, Modifier.padding(top = 12.dp))
             VGap(18.dp)

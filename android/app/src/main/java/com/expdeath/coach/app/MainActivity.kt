@@ -16,6 +16,7 @@ import com.expdeath.coach.sync.Cloud
 import com.expdeath.coach.sync.HealthConnectSync
 import com.expdeath.coach.ui.RootScreen
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val healthPermissions = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
@@ -36,7 +37,10 @@ class MainActivity : ComponentActivity() {
         current = this
         val app = state ?: run {
             val start = if (BuildConfigHelper.debug) DebugSeed.applyIfRequested(intent) else null
-            AppState(start).also { state = it }
+            AppState(start).also {
+                state = it
+                if (BuildConfigHelper.debug) it.scope.launch { DebugSeed.seedHealth(intent) }
+            }
         }
         setContent { RootScreen(app) }
     }

@@ -200,13 +200,10 @@ class WorkoutService : Service() {
             .setStatus(Status.Builder().addTemplate("#type#").addPart("type", Status.TextPart(title)).build())
             .build()
             .apply(this)
-        val fgsType = if (hasSensorPermission(this)) ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH else 0
         try {
-            if (fgsType != 0) startForeground(NOTIFICATION_ID, n.build(), fgsType) else startForeground(NOTIFICATION_ID, n.build())
+            startForeground(NOTIFICATION_ID, n.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH)
         } catch (_: Exception) {
-            // not allowed to run in the foreground (e.g. sensors permission refused):
-            // the activity still buzzes while it's on screen
-            stopSelf()
+            stopSelf() // the system won't have it: no buzz, but the workout goes on
         }
     }
 

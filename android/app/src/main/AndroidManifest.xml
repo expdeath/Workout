@@ -8,7 +8,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
-    <!-- Health Connect (the Android twin of HealthKit): reads the watch's day… -->
+    <!-- Health Connect (the Android twin of HealthKit): every day's numbers
+         and workouts, all of its history… -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
     <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_STEPS" />
@@ -21,12 +24,22 @@
     <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_SKIN_TEMPERATURE" />
-    <!-- 1.1, with the Wear OS app (BuildConfig.WATCH_APP): it also files the
-         workouts the watch records (HealthConnectSync.saveWatchWorkout) and
-         needs WRITE_EXERCISE, WRITE_ACTIVE_CALORIES_BURNED, WRITE_HEART_RATE -->
+    <!-- …and the workouts finished in COACH, saved back (HealthWorkouts) -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <!-- 1.1, with the Wear OS app (BuildConfig.WATCH_APP): what the watch
+         recorded (HealthConnectSync.saveWatchWorkout) also needs
+         WRITE_ACTIVE_CALORIES_BURNED and WRITE_HEART_RATE -->
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- apps that use Health Connect, for "Recorded by Samsung Health" -->
+        <intent>
+            <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+            <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+        </intent>
     </queries>
 
     <application
@@ -37,9 +50,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Coach">
 
+        <!-- singleTask: one screen, however it is opened. Without it the icon
+             stacks a second copy on one opened by the Play Store, a
+             notification or the watch. -->
         <activity
             android:name=".app.MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

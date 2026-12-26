@@ -79,7 +79,11 @@ object WatchSync {
         val acks = applied.toList()
         val t = app.todayPlan
         if (t == null || t.plan.exercises.isEmpty()) return WatchState(acks = acks, sentAt = now)
-        if (t.finished) return WatchState(id = t.id, type = t.plan.sessionType, title = t.plan.title, finished = true, acks = acks, sentAt = now)
+        // done: what it was, for the picture on the watch
+        if (t.finished) return WatchState(
+            id = t.id, type = t.plan.sessionType, title = t.plan.title, finished = true,
+            exercises = t.plan.exercises.map { WExercise(it.name) }, acks = acks, sentAt = now,
+        )
         val exercises = t.plan.exercises.mapIndexed { i, ex ->
             // the same hints WorkoutScreen's ExHeader / SetRow show
             val mode = Stats.logMode(ex.name, t.plan.sessionType)

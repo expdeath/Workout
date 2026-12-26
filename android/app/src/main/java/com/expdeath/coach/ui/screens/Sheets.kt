@@ -1,7 +1,6 @@
 package com.expdeath.coach.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +54,9 @@ import com.expdeath.coach.ui.ChatInputRow
 import com.expdeath.coach.ui.CoachSheet
 import com.expdeath.coach.ui.CoachTextField
 import com.expdeath.coach.ui.ErrorBox
+import com.expdeath.coach.ui.ExercisePicture
 import com.expdeath.coach.ui.IconWell
+import com.expdeath.coach.ui.LaunchTile
 import com.expdeath.coach.ui.QLabel
 import com.expdeath.coach.ui.StatusPill
 import com.expdeath.coach.ui.Stepper
@@ -64,13 +65,19 @@ import com.expdeath.coach.ui.Theme
 import com.expdeath.coach.ui.Title
 import com.expdeath.coach.ui.VGap
 import com.expdeath.coach.ui.sf
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 private const val CHAT_PREFIX = "chat-"
-private val starters = listOf("Shoulder feels off — what do I swap?", "Too tired for legs. Alternatives?", "How heavy should warm-up sets be?")
+
+/** tap a picture; the whole question lands in the text field */
+private val starters = listOf(
+    Triple("bandage.fill", "Pain", "Shoulder feels off — what do I swap?"),
+    Triple("moon.zzz.fill", "Tired", "Too tired for legs. Alternatives?"),
+    Triple("flame.fill", "Warm-up", "How heavy should warm-up sets be?"),
+)
 
 /** Ports Coach.jsx — the coach chat as a bottom sheet, reachable from any
  *  screen. Today's chat is account state (`chat-<date>`, same key and shape
@@ -122,14 +129,13 @@ fun CoachChatSheet(app: AppState, onClose: () -> Unit) {
     CoachSheet(onClose, full = true) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).imePadding()) {
             Row(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                T("Coach", Theme.head(26f, FontWeight.Bold), modifier = Modifier.weight(1f))
+                Title("Coach", 26f, tracking = 0.6f, modifier = Modifier.weight(1f))
                 CIconButton("xmark", "Close chat", onClick = onClose)
             }
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (messages.isEmpty()) {
-                    // tap a starter instead of reading a paragraph of examples
-                    for (q in starters) {
-                        T(q, Theme.body(14.5f), Theme.textBody, Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, Theme.borderDim, RoundedCornerShape(14.dp)).clickable { input = q }.padding(horizontal = 13.dp, vertical = 10.dp))
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for ((icon, word, question) in starters) LaunchTile(icon, word, question, modifier = Modifier.weight(1f)) { input = question }
                     }
                 }
                 for (m in messages) ChatBubble(m.text, m.role == "user")
@@ -168,8 +174,9 @@ fun NotificationsSheet(app: AppState, onClose: () -> Unit) {
         }
         if (items.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(sf("bell.slash"), null, tint = Theme.dim, modifier = Modifier.size(28.dp))
-                T("Nothing yet — reviews, records and milestones show up here.", Theme.body(14f), Theme.muted, align = TextAlign.Center)
+                Icon(sf("bell.slash"), null, tint = Theme.dim, modifier = Modifier.size(44.dp))
+                T("Nothing yet", Theme.head(20f, FontWeight.Bold))
+                T("Reviews, records and milestones show up here.", Theme.body(14f), Theme.muted, align = TextAlign.Center)
             }
         } else {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -225,7 +232,6 @@ fun ProfileSheet(app: AppState, onClose: () -> Unit) {
                 T("Sessions per week", Theme.body(15f), Theme.textBody, Modifier.weight(1f))
                 Stepper(target, 1..14) { target = it }
             }
-            T("Sets your streak, consistency and the weekly target bar.", Theme.body(13f), Theme.muted, Modifier.padding(top = 4.dp))
             VGap(24.dp)
             BigButton("Save") {
                 app.setDisplayName(name)
@@ -248,9 +254,9 @@ fun SearchSheet(app: AppState, onClose: () -> Unit) {
     val history = app.history
     fun sessionName(s: com.expdeath.coach.models.Session): String =
         if (isCardioSession(s)) s.plan.exercises.firstOrNull()?.name ?: s.plan.sessionType else s.plan.title.ifEmpty { s.plan.sessionType }
-    val seen = HashSet<String>()
-    val names = history.flatMap { h -> h.plan.exercises.map { it.name.trim() } }.filter { it.isNotEmpty() && seen.add(it.lowercase()) }
-    val records = Stats.prRecords(history)
+    // once per change to the log, not once per letter typed
+    val names = app.memo("search-names") { h -> h.flatMap { s -> s.plan.exercises.map { it.name.trim() } }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() } }
+    val records = app.memo("search-records") { Stats.prRecords(it) }
     val exercises = if (term.length < 2) emptyList() else names.filter { has(it) }
         .map { n -> n to records.firstOrNull { it.name.lowercase() == n.lowercase() } }.sortedByDescending { it.second?.count ?: 0 }.take(5)
     val workouts = if (term.length < 2) emptyList() else Workouts.list().filter { w -> has(w.name) || has(w.trainer) || w.exercises.any { has(it.name) } }.take(4)
@@ -260,19 +266,17 @@ fun SearchSheet(app: AppState, onClose: () -> Unit) {
 
     CoachSheet(onClose, full = true) {
         Row(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            T("Search", Theme.head(22f, FontWeight.Bold), modifier = Modifier.weight(1f))
+            Title("Search", 26f, tracking = 0.6f, modifier = Modifier.weight(1f))
             T("Done", Theme.body(15f, FontWeight.Medium), Theme.amberText, Modifier.clickable(onClick = onClose).padding(8.dp))
         }
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CoachTextField(q, { q = it }, "Exercise, workout or date…", Modifier.focusRequester(focus).padding(bottom = 8.dp), capitalization = KeyboardCapitalization.None)
-            when {
-                term.length < 2 -> T("Search exercises, workouts and your log — e.g. “squat”, “push”, “Sept”.", Theme.body(13.5f), Theme.muted)
-                exercises.isEmpty() && workouts.isEmpty() && sessions.isEmpty() -> T("Nothing matches.", Theme.body(13.5f), Theme.muted)
-            }
+            if (term.length >= 2 && exercises.isEmpty() && workouts.isEmpty() && sessions.isEmpty()) T("Nothing matches.", Theme.body(13.5f), Theme.muted)
             if (exercises.isNotEmpty()) GroupTitle("Exercises")
             for ((name, rec) in exercises) {
-                SearchRow("trophy", name, Stats.muscleGroupOf(name) + (rec?.let { " · ${it.count} sets logged" } ?: ""),
-                    rec?.weight?.let { "${Helpers.fmtKg(it.w)} kg × ${it.reps.ifEmpty { "?" }}" }) { onClose(); app.openRecord(name) }
+                SearchRow("trophy", name, rec?.let { "${it.count} sets" } ?: "", rec?.weight?.let { "${Helpers.fmtKg(it.w)} kg × ${it.reps.ifEmpty { "?" }}" }, exercise = true) {
+                    onClose(); app.openRecord(name)
+                }
             }
             if (workouts.isNotEmpty()) GroupTitle("My workouts")
             for (w in workouts) {
@@ -296,12 +300,12 @@ fun SearchSheet(app: AppState, onClose: () -> Unit) {
 private fun GroupTitle(t: String) = CapsText(t, Theme.dim, 11f, Modifier.padding(top = 10.dp, bottom = 2.dp))
 
 @Composable
-private fun SearchRow(icon: String, title: String, sub: String, value: String? = null, onClick: () -> Unit) {
+private fun SearchRow(icon: String, title: String, sub: String, value: String? = null, exercise: Boolean = false, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        IconWell(icon, size = 32.dp)
+        if (exercise) ExercisePicture(title, size = 40.dp) else IconWell(icon, size = 40.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             T(title, Theme.body(15f, FontWeight.SemiBold), maxLines = 1)
-            T(sub, Theme.meta(12.5f), Theme.muted, maxLines = 1)
+            if (sub.isNotEmpty()) T(sub, Theme.meta(12.5f), Theme.muted, maxLines = 1)
         }
         if (value != null) CapsText(value, Theme.amberText, 13f)
     }

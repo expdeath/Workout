@@ -39,6 +39,7 @@ android {
 
 dependencies {
     implementation(project(":watchlink"))
+    implementation(project(":figure"))
     // Liquid Glass buttons (the phone app's look); the glass only refracts the
     // static backdrop, never live content, to keep it cheap on a watch battery
     implementation("dev.chrisbanes.haze:haze:2.3.0")
@@ -48,9 +49,11 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.wear.compose:compose-material3:1.7.1")
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.wear.compose:compose-foundation:1.7.1")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
 
     // talking to the phone
     implementation("com.google.android.gms:play-services-wearable:20.0.1")

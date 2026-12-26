@@ -52,6 +52,34 @@ object LocalStore {
         Cloud.putSession(s)
     }
 
+    /** Many new sessions at once (Health Connect's history). */
+    fun add(sessions: List<Session>) {
+        if (sessions.isEmpty()) return
+        val at = now()
+        val stamped = sessions.map { it.copy(updatedAt = at) }
+        val ids = stamped.map { it.id }.toSet()
+        backup = backup.copy(sessions = backup.sessions.filter { it.id !in ids } + stamped)
+        Cloud.putSessions(stamped)
+    }
+
+    /** Many past days at once: new days are added, and a day already here
+     *  only gets the numbers it was missing. */
+    fun fillHealth(rows: List<HealthRow>) {
+        val all = LinkedHashMap(backup.health.associateBy { it.date })
+        val changed = LinkedHashMap<String, HealthRow>()
+        for (r in rows) {
+            val old = all[r.date]
+            // what's stored wins; `r` only fills the gaps
+            val row = old?.patchedWith(r.patchedWith(old)) ?: r.copy(receivedAt = r.receivedAt ?: now())
+            if (row == old) continue
+            all[r.date] = row
+            changed[r.date] = row
+        }
+        if (changed.isEmpty()) return
+        backup = backup.copy(health = all.values.sortedBy { it.date })
+        Cloud.putHealth(changed.values.toList())
+    }
+
     /** Removes the session for real and records a permanent marker, so no
      *  device can bring it back (hardDeleteSession()). */
     fun hardDelete(sessionId: String) {
@@ -67,9 +95,8 @@ object LocalStore {
     fun clearSessions() {
         val at = now()
         val ids = backup.sessions.map { it.id }
-        var dels = backup.deletedIds
-        for (id in ids) dels = dels.filter { it.id != id } + DeletedId(id, at)
-        backup = backup.copy(sessions = emptyList(), deletedIds = dels)
+        val gone = ids.toSet()
+        backup = backup.copy(sessions = emptyList(), deletedIds = backup.deletedIds.filter { it.id !in gone } + ids.map { DeletedId(it, at) })
         Cloud.clearSessions(ids, at)
     }
 
@@ -112,30 +139,20 @@ object LocalStore {
     fun resetMirror() { backup = Backup() }
 
     fun applyRemoteSessions(changes: List<Pair<String, JSONValue?>>) {
-        val list = backup.sessions.toMutableList()
-        for ((docId, value) in changes) {
-            list.removeAll { FirestoreCodec.docId(it.id) == docId }
-            value?.let { Session.fromJson(it) }?.let { list.add(it) }
-        }
-        backup = backup.copy(sessions = list)
+        // (one pass over the list, not one per change: a first load can be thousands)
+        val ids = changes.map { it.first }.toSet()
+        backup = backup.copy(sessions = backup.sessions.filter { FirestoreCodec.docId(it.id) !in ids } + changes.mapNotNull { (_, v) -> v?.let { Session.fromJson(it) } })
     }
 
     fun applyRemoteHealth(changes: List<Pair<String, JSONValue?>>) {
-        val list = backup.health.toMutableList()
-        for ((docId, value) in changes) {
-            list.removeAll { FirestoreCodec.docId(it.date) == docId }
-            value?.let { HealthRow.fromJson(it) }?.let { list.add(it) }
-        }
+        val ids = changes.map { it.first }.toSet()
+        val list = backup.health.filter { FirestoreCodec.docId(it.date) !in ids } + changes.mapNotNull { (_, v) -> v?.let { HealthRow.fromJson(it) } }
         backup = backup.copy(health = list.sortedBy { it.date })
     }
 
     fun applyRemoteDeletedIds(changes: List<Pair<String, JSONValue?>>) {
-        val list = backup.deletedIds.toMutableList()
-        for ((docId, value) in changes) {
-            list.removeAll { FirestoreCodec.docId(it.id) == docId }
-            value?.let { DeletedId.fromJson(it) }?.let { list.add(it) }
-        }
-        backup = backup.copy(deletedIds = list)
+        val ids = changes.map { it.first }.toSet()
+        backup = backup.copy(deletedIds = backup.deletedIds.filter { FirestoreCodec.docId(it.id) !in ids } + changes.mapNotNull { (_, v) -> v?.let { DeletedId.fromJson(it) } })
     }
 
     fun applyRemoteAISettings(value: JSONValue?) {

@@ -3,19 +3,20 @@ package com.expdeath.coach.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -35,11 +37,13 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.expdeath.coach.stats.fmt
@@ -98,7 +102,8 @@ fun LineChartView(points: List<ChartPoint>, unit: String = "", color: Color = Th
                 detectTapGestures { o -> selected = nearest(o.x, 34.dp.toPx(), size.width.toFloat(), points.size) }
             }
             .pointerInput(points) {
-                detectDragGestures { change, _ -> selected = nearest(change.position.x, 34.dp.toPx(), size.width.toFloat(), points.size) }
+                // sideways only: a drag up or down keeps scrolling the page
+                detectHorizontalDragGestures { change, _ -> selected = nearest(change.position.x, 34.dp.toPx(), size.width.toFloat(), points.size) }
             },
     ) {
         if (points.isEmpty()) return@Canvas
@@ -260,26 +265,37 @@ fun heatColor(vol: Int?, maxVol: Int, future: Boolean): Color {
     return Theme.amber.copy(alpha = (0.35 + 0.65 * vol / maxVol).toFloat())
 }
 
-/** LESS ▢▢▢▢ MORE key under a heatmap. */
-@Composable
-fun HeatLegend() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        CapsText("Less", Theme.dim, 10.5f)
-        for (o in listOf(0.35f, 0.6f, 0.8f, 1f)) Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(Theme.amber.copy(alpha = o)))
-        CapsText("More", Theme.dim, 10.5f)
-    }
-}
-
-/** Ports ReadinessBar.jsx — teal ≥70, amber ≥45, red below. */
+/** Ports ReadinessBar.jsx — a readiness meter, teal ≥70, amber ≥45, red
+ *  below. A heart, one thin bar and the number. */
 @Composable
 fun ReadinessBar(value: Int, label: String, modifier: Modifier = Modifier) {
     val color = if (value >= 70) Theme.green else if (value >= 45) Theme.amber else Theme.red
     val frac by animateFloatAsState((value / 100f).coerceIn(0f, 1f), label = "readiness")
-    Row(modifier.fillMaxWidth().semantics { contentDescription = "$label $value" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        CapsText(label)
+    Row(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$label $value" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Icon(sf("heart.fill"), null, tint = color, modifier = Modifier.size(22.dp))
+            Caption(label)
+        }
         Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(Theme.bgInput)) {
             Box(Modifier.fillMaxWidth(frac).height(6.dp).clip(CircleShape).background(color))
         }
-        T("$value", Theme.head(26f, FontWeight.Bold), color, Modifier.widthIn(min = 30.dp))
+        T("$value", Theme.head(26f, FontWeight.Bold), color, Modifier.widthIn(min = 32.dp), maxLines = 1, align = TextAlign.End)
+    }
+}
+
+/** A bare trend line for a small tile: no axes, a dot on the latest value. */
+@Composable
+fun Sparkline(values: List<Double>, color: Color = Theme.green, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        if (values.isEmpty()) return@Canvas
+        val lo = values.min()
+        val span = max(values.max() - lo, 0.001)
+        val edge = 3.5.dp.toPx()
+        val w = size.width - 2 * edge
+        val h = size.height - 2 * edge
+        val pts = values.mapIndexed { i, v -> Offset(edge + w * i / max(values.size - 1, 1), edge + h * (1 - ((v - lo) / span).toFloat())) }
+        val line = Path().apply { moveTo(pts[0].x, pts[0].y); for (p in pts.drop(1)) lineTo(p.x, p.y) }
+        drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawCircle(color, edge, pts.last())
     }
 }

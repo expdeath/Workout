@@ -56,6 +56,10 @@ import kotlin.coroutines.resume
 object Cloud {
     private const val TAG = "COACH"
 
+    /** The rules look up every written session's deletion marker, and refuse
+     *  a batch that needs more than 20 lookups. */
+    internal const val SESSIONS_PER_BATCH = 15
+
     /** OAuth web client of the heath-9a322 project — Credential Manager
      *  asks Google for an ID token minted for it, which Firebase accepts. */
     const val WEB_CLIENT_ID = "204447158862-1q03247j9e4l4ifcpb872491mksp52ku.apps.googleusercontent.com"
@@ -349,7 +353,10 @@ object Cloud {
             watchCollection(path("sessions"), "sessions", pending) { LocalStore.applyRemoteSessions(it) }
             watchCollection(path("health"), "health", pending) { LocalStore.applyRemoteHealth(it) }
             watchCollection(path("deletedIds"), "deletedIds", pending) { LocalStore.applyRemoteDeletedIds(it) }
-            watchCollection(path("state"), "state", pending) { changes ->
+            // setState already put our own writes in `state`; their echo can
+            // arrive after a newer one and undo it (typing "62.5" → "62").
+            // aiSettings isn't kept in `state`, so its echo still counts.
+            watchCollection(path("state"), "state", pending, ownWritesApplied = { it != "aiSettings" }) { changes ->
                 val s = LinkedHashMap(state)
                 for ((id, value) in changes) {
                     if (id == "aiSettings") {
@@ -393,12 +400,18 @@ object Cloud {
         })
     }
 
-    /** Delivers (documentId, decoded value or null when removed) per change. */
-    private fun watchCollection(p: String, label: String, pending: PendingCount, apply: (List<Pair<String, JSONValue?>>) -> Unit) {
+    /** Delivers (documentId, decoded value or null when removed) per change.
+     *  `ownWritesApplied`: documents whose local writes the app has already
+     *  applied itself — after the first snapshot their echo is left out. */
+    private fun watchCollection(p: String, label: String, pending: PendingCount, ownWritesApplied: (String) -> Boolean = { false }, apply: (List<Pair<String, JSONValue?>>) -> Unit) {
         var first = true
         listeners.add(db.collection(p).addSnapshotListener { snap, err ->
             if (snap != null) {
-                apply(snap.documentChanges.map { ch ->
+                val changes = snap.documentChanges.filter { ch ->
+                    first || ch.type == DocumentChange.Type.REMOVED || !(ch.document.metadata.hasPendingWrites() && ownWritesApplied(ch.document.id))
+                }
+                if (changes.isEmpty() && !first) return@addSnapshotListener
+                apply(changes.map { ch ->
                     ch.document.id to (if (ch.type == DocumentChange.Type.REMOVED) null else FirestoreCodec.decode(ch.document.data))
                 })
             } else if (err != null) {
@@ -436,6 +449,26 @@ object Cloud {
     fun putSession(s: Session) {
         if (!active) return
         db.document(path("sessions", FirestoreCodec.docId(s.id))).set(FirestoreCodec.document(s.toJson())).log("session")
+    }
+
+    /** Many at once. Small batches: the rules look up each session's
+     *  deletion marker, and one batch may do 20 lookups. */
+    fun putSessions(list: List<Session>) {
+        if (!active) return
+        for (chunk in list.chunked(SESSIONS_PER_BATCH)) {
+            val batch = db.batch()
+            for (s in chunk) batch.set(db.document(path("sessions", FirestoreCodec.docId(s.id))), FirestoreCodec.document(s.toJson()))
+            batch.commit().log("sessions")
+        }
+    }
+
+    fun putHealth(rows: List<HealthRow>) {
+        if (!active) return
+        for (chunk in rows.chunked(200)) {
+            val batch = db.batch()
+            for (r in chunk) batch.set(db.document(path("health", FirestoreCodec.docId(r.date))), FirestoreCodec.document(r.toJson()))
+            batch.commit().log("health days")
+        }
     }
 
     private fun marker(id: String, at: Double) = mapOf("id" to id, "at" to FirestoreCodec.encode(JSONValue.Num(at)))
@@ -480,12 +513,13 @@ object Cloud {
     /** Account state other than aiSettings; null deletes the key. */
     fun stateValue(key: String): JSONValue? = state[key]
 
-    fun setState(key: String, value: JSONValue?) {
+    /** `notify = false` when the caller has already updated what it shows. */
+    fun setState(key: String, value: JSONValue?, notify: Boolean = true) {
         val s = LinkedHashMap(state)
         if (value != null) s[key] = value else s.remove(key)
         state = s
         if (offline || account == null) return
-        onChange?.invoke("state")
+        if (notify) onChange?.invoke("state")
         val ref = db.document(path("state", FirestoreCodec.docId(key)))
         if (value == null) { ref.delete().log("state $key"); return }
         ref.set(mapOf(
@@ -557,15 +591,17 @@ object Cloud {
             ops.add { it.set(ref, data) }
         }
         val deleted = (mirror.deletedIds.map { it.id } + b.deletedIds.map { it.id }).toSet()
+        val stored = mirror.sessions.associate { it.id to it.updatedAt }
+        val sessionOps = ArrayList<(WriteBatch) -> Unit>()
         var skipped = 0
         for (s in b.sessions) {
-            if (s.id in deleted || (mirror.sessions.firstOrNull { it.id == s.id }?.updatedAt ?: 0.0) > s.updatedAt) {
+            if (s.id in deleted || (stored[s.id] ?: 0.0) > s.updatedAt) {
                 skipped += 1
                 continue
             }
             val ref = db.document(path("sessions", FirestoreCodec.docId(s.id)))
             val data = FirestoreCodec.document(s.toJson())
-            ops.add { it.set(ref, data) }
+            sessionOps.add { it.set(ref, data) }
         }
         for (h in b.health) {
             val ref = db.document(path("health", FirestoreCodec.docId(h.date)))
@@ -577,7 +613,7 @@ object Cloud {
             val data = FirestoreCodec.document(e.toJson())
             ops.add { it.set(ref, data) }
         }
-        for (chunk in ops.chunked(450)) {
+        for (chunk in ops.chunked(450) + sessionOps.chunked(SESSIONS_PER_BATCH)) {
             val batch = db.batch()
             chunk.forEach { it(batch) }
             batch.commit().await()

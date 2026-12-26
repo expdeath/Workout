@@ -1,8 +1,9 @@
 package com.expdeath.coach.ui.screens
 
-import androidx.compose.foundation.layout.statusBarsPadding
+import android.os.Build
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -15,9 +16,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -43,15 +46,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.health.connect.client.units.Energy
 import com.expdeath.coach.account.AppleSignIn
 import com.expdeath.coach.account.Subscriptions
+import com.expdeath.coach.ai.Gemini
 import com.expdeath.coach.app.AppState
 import com.expdeath.coach.app.CoachApplication
-import com.expdeath.coach.stats.Helpers
 import com.expdeath.coach.ui.BigButton
+import com.expdeath.coach.ui.Body
+import com.expdeath.coach.ui.BodyPair
+import com.expdeath.coach.ui.BodySpot
 import com.expdeath.coach.ui.CoachScreen
 import com.expdeath.coach.ui.IconWell
-import com.expdeath.coach.ui.ReadinessBar
+import com.expdeath.coach.ui.MuscleMap
 import com.expdeath.coach.ui.T
 import com.expdeath.coach.ui.TextButtonC
 import com.expdeath.coach.ui.Theme
@@ -156,29 +163,29 @@ fun AIConsentScreen(app: AppState) {
     }
 }
 
-private val generatingMessages = listOf(
-    "Reading your training log…",
-    "Checking recovery signals…",
-    "Weighing volume vs. your evening…",
-    "Building the session…",
-)
+/** Lit one after the other while the plan is written. */
+private val generatingGroups = listOf("Shoulders", "Chest", "Back", "Arms", "Core", "Legs")
 
-/** Ports Generating.jsx — shown while Gemini builds the plan. Cycles
- *  reassurance lines unless the fallback ladder has a live status. */
+/** Ports Generating.jsx — shown while Gemini builds the plan: a body lighting
+ *  up, and the model-fallback ladder's live status when it has one. */
 @Composable
 fun GeneratingScreen(app: AppState) {
-    var msg by remember { mutableIntStateOf(0) }
+    var step by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        while (true) { delay(1800); msg = (msg + 1) % generatingMessages.size }
+        while (true) { delay(700); step = (step + 1) % generatingGroups.size }
     }
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(1f, 0.45f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "a")
+    val lit = HashMap<BodySpot, Color>()
+    generatingGroups.forEachIndexed { i, group ->
+        val on by animateFloatAsState(if (i == step) 1f else 0f, tween(300), label = group)
+        for (spot in MuscleMap.ofGroup(group)) lit[spot] = lerp(Body.idle, Theme.amber, on)
+    }
     CoachScreen {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Wordmark(Modifier.alpha(pulse))
-            VGap(28.dp)
-            ReadinessBar(Helpers.quickReadiness(app.ci), "Readiness", Modifier.widthIn(max = 320.dp))
-            VGap(18.dp)
-            T(app.statusMsg.ifEmpty { generatingMessages[msg] }, Theme.body(14f), Theme.muted, align = TextAlign.Center)
+            BodyPair(lit, 260.dp, "Building your session", Modifier.padding(top = 28.dp))
+            // only speaks up when there's something to say (a retry, a wait)
+            T(app.statusMsg, Theme.body(14f), Theme.muted, Modifier.padding(top = 18.dp).heightIn(min = 40.dp), align = TextAlign.Center)
         }
     }
 }

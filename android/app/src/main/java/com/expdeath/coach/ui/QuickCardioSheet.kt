@@ -34,16 +34,19 @@ fun QuickCardioSheet(kind: String, onDismiss: () -> Unit, onSave: (kind: String,
     var rpe by remember { mutableIntStateOf(6) }
     var daysAgo by remember { mutableStateOf("0") } // forgot to log it yesterday → backdate
     val (label, verb, icon) = when (kind) {
-        "cycle" -> Triple("Log a ride", "ride", "🚴")
-        "walk" -> Triple("Log a walk", "walk", "🚶")
-        "hike" -> Triple("Log a hike", "hike", "🥾")
-        else -> Triple("Log a run", "run", "🏃")
+        "cycle" -> Triple("Log a ride", "ride", "bicycle")
+        "walk" -> Triple("Log a walk", "walk", "figure.walk")
+        "hike" -> Triple("Log a hike", "hike", "figure.hiking")
+        else -> Triple("Log a run", "run", "figure.run")
     }
     val canSave = time.isNotEmpty() || dist.isNotEmpty()
 
     CoachSheet(onDismiss) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            T(label, Theme.head(24f, FontWeight.Bold))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconWell(icon, Theme.green, 40.dp)
+                T(label, Theme.head(24f, FontWeight.Bold))
+            }
             SegGroup(listOf("0" to "Today", "1" to "Yesterday", "2" to "2 days ago"), daysAgo) { daysAgo = it }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CoachTextField(time, { time = Helpers.cleanTime(it) }, "min", Modifier.width(78.dp), keyboard = KeyboardType.Decimal, style = Theme.data(15f), padH = 10.dp, padV = 10.dp, align = TextAlign.Center)
@@ -51,12 +54,7 @@ fun QuickCardioSheet(kind: String, onDismiss: () -> Unit, onSave: (kind: String,
                 CoachTextField(dist, { dist = Helpers.cleanDist(it) }, "km", Modifier.width(78.dp), keyboard = KeyboardType.Decimal, style = Theme.data(15f), padH = 10.dp, padV = 10.dp, align = TextAlign.Center)
                 T("km", Theme.meta(13f), Theme.dim)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                T("Effort", Theme.body(14f, FontWeight.SemiBold), Theme.muted)
-                Fill()
-                T("$rpe/10", Theme.head(20f, FontWeight.Bold), Theme.amber)
-            }
-            StepSlider(rpe) { rpe = it }
+            EffortSlider(rpe) { rpe = it }
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.radiusSm)).background(Theme.green.copy(alpha = if (canSave) 1f else 0.4f))
                     .clickable(enabled = canSave) {
@@ -64,7 +62,7 @@ fun QuickCardioSheet(kind: String, onDismiss: () -> Unit, onSave: (kind: String,
                         onDismiss()
                     }.padding(vertical = 15.dp),
                 contentAlignment = Alignment.Center,
-            ) { T("$icon Save $verb", Theme.body(16f, FontWeight.Medium), Theme.bg) }
+            ) { T("Save $verb", Theme.body(16f, FontWeight.Medium), Theme.bg) }
         }
     }
 }

@@ -36,6 +36,7 @@ import com.expdeath.coach.stats.safe
 import com.expdeath.coach.sync.Cloud
 import com.expdeath.coach.sync.GitHubSync
 import com.expdeath.coach.sync.HealthConnectSync
+import com.expdeath.coach.sync.HealthWorkouts
 import com.expdeath.coach.sync.HealthIngest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +76,18 @@ class AppState(private val debugStart: Screen? = null) {
 
     var screen by mutableStateOf(Screen.Loading)
     var history by mutableStateOf<List<Session>>(emptyList())
+    // statistics that go through the whole log, kept until it changes
+    private val statsMemo = HashMap<String, Any?>()
+    private var memoFor: List<Session>? = null
+
+    /** `make` once per key and history. Put everything else it reads in the key. */
+    @Suppress("UNCHECKED_CAST")
+    fun <T> memo(key: String, make: (List<Session>) -> T): T {
+        val h = history // read here, so a screen redraws when it changes
+        if (memoFor !== h) { statsMemo.clear(); memoFor = h }
+        if (!statsMemo.containsKey(key)) statsMemo[key] = make(h)
+        return statsMemo[key] as T
+    }
     var todayPlan by mutableStateOf<Session?>(null)
     var chatOpen by mutableStateOf(false)
     var sheet by mutableStateOf<AppSheet?>(null)
@@ -220,6 +233,7 @@ class AppState(private val debugStart: Screen? = null) {
         HealthIngest.reparseRows() // parser upgrades backfill old rows
         scope.launch {
             HealthConnectSync.sync() // today + any missing days of the last week
+            HealthWorkouts.sync()
             runSync()
         }
         // and every 5 minutes while the app stays open (throttled like a foreground return)
@@ -250,7 +264,9 @@ class AppState(private val debugStart: Screen? = null) {
 
     private fun persistToday(t: Session?) {
         todayPlan = t
-        Cloud.setState("today", t?.toJson())
+        // every typed digit lands here: `todayPlan` is already right, so don't
+        // have Cloud send us off to read the whole state back
+        Cloud.setState("today", t?.toJson(), notify = false)
         WatchSync.publish(this)
     }
 
@@ -261,8 +277,7 @@ class AppState(private val debugStart: Screen? = null) {
     private fun stateField(key: String, field: String): String? = Cloud.stateValue(key)?.obj?.get(field)?.string
 
     private fun loadStateFromCloud() {
-        val t = Cloud.stateValue("today")?.let { Session.fromJson(it) }
-        todayPlan = if (t?.date == Helpers.todayStr()) t else null
+        todayPlan = Cloud.stateValue("today")?.let { Session.fromJson(it) }?.takeIf { it.isCurrent() }
         weeklyReview = Cloud.stateValue("weeklyReview")?.let { WeeklyReviewCache.fromJson(it) }
         monthlyReport = Cloud.stateValue("monthlyReport")?.let { MonthlyReportCache.fromJson(it) }
         Cloud.stateValue("notifSeenAt")?.number?.let { notifSeenAt = it }
@@ -283,7 +298,14 @@ class AppState(private val debugStart: Screen? = null) {
         Cloud.setState("displayName", if (n.isEmpty()) null else JSONValue.Str(n))
     }
 
-    val notifications: List<Dashboard.Notice> get() = Dashboard.notifications(history, weeklyReview, monthlyReport)
+    /** The bell's inbox. Every tab's header asks for it on every redraw and
+     *  it goes through the whole log, so it's kept until something in it can
+     *  have changed. */
+    val notifications: List<Dashboard.Notice> get() {
+        val weekly = weeklyReview
+        val monthly = monthlyReport
+        return memo("notices|${Helpers.todayStr()}|${weekly?.at}|${monthly?.at}") { Dashboard.notifications(it, weekly, monthly) }
+    }
 
     val unreadNotifications: Int get() = notifications.count { it.at > notifSeenAt }
 
@@ -340,6 +362,7 @@ class AppState(private val debugStart: Screen? = null) {
         if (System.currentTimeMillis() - lastSyncAt < 20_000) return
         scope.launch {
             HealthConnectSync.sync() // Health Connect → today's row (no-op until connected)
+            HealthWorkouts.sync()
             runSync()
         }
     }
@@ -793,10 +816,12 @@ class AppState(private val debugStart: Screen? = null) {
     // ── History management ───────────────────────────────────────────
 
     suspend fun clearHistory() {
+        val ids = LocalStore.backup.sessions.map { it.id }
         history = emptyList()
         persistToday(null)
         LocalStore.clearSessions()
         LocalStore.logEvent("history_cleared")
+        scope.launch { HealthWorkouts.removeCopies(ids) }
         // back up now so the GitHub copy matches right away
         runSync(replaceRemote = true)
     }
@@ -806,6 +831,7 @@ class AppState(private val debugStart: Screen? = null) {
         history = history.filter { it.id != s.id }
         if (todayPlan?.id == s.id) persistToday(null)
         LocalStore.logEvent("session_deleted", mapOf("id" to JSONValue.Str(s.id)))
+        scope.launch { HealthWorkouts.removeCopies(listOf(s.id)) }
         runSync()
     }
 
