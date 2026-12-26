@@ -3,34 +3,40 @@ import Foundation
 /// Date formatting shared across screens/sync — ports the relevant bits
 /// of src/utils/helpers.js.
 enum Helpers {
-    static func todayStr() -> String {
+    /// yyyy-MM-dd in the device's time zone — the form every stored date
+    /// has. One formatter for all of them: making one costs far more than
+    /// using it, and the stats read the date of every session ever logged.
+    /// (DateFormatter is safe to share between threads; `autoupdating`
+    /// follows the phone to a new time zone.)
+    static let isoDay: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        f.timeZone = .current
-        return f.string(from: Date())
-    }
+        // fixed-format parsing needs the POSIX locale — without it a
+        // 12-hour device setting can make parsing fail
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = .autoupdatingCurrent
+        return f
+    }()
+
+    private static let shortDay: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = .autoupdatingCurrent
+        f.dateFormat = "EEE, MMM d"
+        f.timeZone = .autoupdatingCurrent
+        return f
+    }()
+
+    static func todayStr() -> String { isoDay.string(from: Date()) }
 
     /// "2026-08-29" → noon that day, local time (the web's `date + 'T12:00:00'`).
     static func noonDate(_ iso: String) -> Date? {
-        // fixed-format parsing needs the POSIX locale — without it a
-        // 12-hour device setting can make parsing fail
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        f.timeZone = .current
-        return f.date(from: iso).flatMap { Calendar.current.date(byAdding: .hour, value: 12, to: $0) }
+        isoDay.date(from: iso).flatMap { Calendar.current.date(byAdding: .hour, value: 12, to: $0) }
     }
 
     /// "2026-08-29" → "Sat, Aug 29" — mirrors fmtDate() in helpers.js.
     static func fmtDate(_ iso: String) -> String {
-        let parser = DateFormatter()
-        parser.locale = Locale(identifier: "en_US_POSIX"); parser.dateFormat = "yyyy-MM-dd"
-        parser.timeZone = .current
-        guard let date = parser.date(from: iso) else { return iso }
-        let out = DateFormatter()
-        out.dateFormat = "EEE, MMM d"
-        out.timeZone = .current
-        return out.string(from: date)
+        guard let date = isoDay.date(from: iso) else { return iso }
+        return shortDay.string(from: date)
     }
 
     // MARK: - Set-input sanitation — ports the clamp helpers in
@@ -68,11 +74,7 @@ enum Helpers {
     /// The date `n` days before todayStr(), same yyyy-MM-dd form —
     /// ports daysAgoStr() (used to backdate quick logs).
     static func daysAgoStr(_ n: Int) -> String {
-        let d = Calendar.current.date(byAdding: .day, value: -n, to: Date()) ?? Date()
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        f.timeZone = .current
-        return f.string(from: d)
+        isoDay.string(from: Calendar.current.date(byAdding: .day, value: -n, to: Date()) ?? Date())
     }
 
     /// Client-side readiness estimate shown before the AI answers —

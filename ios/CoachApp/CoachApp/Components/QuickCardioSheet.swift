@@ -45,13 +45,7 @@ struct QuickCardioSheet: View {
                 Text("km").font(Theme.meta(13)).foregroundStyle(Theme.dim)
             }
 
-            HStack {
-                Text("Effort").font(Theme.body(14, weight: .semibold)).foregroundStyle(Theme.muted)
-                Spacer()
-                Text("\(rpe)/10").font(Theme.head(20, weight: .bold)).foregroundStyle(Theme.amber)
-            }
-            Slider(value: Binding(get: { Double(rpe) }, set: { rpe = Int($0) }), in: 1...10, step: 1)
-                .tint(Theme.amber)
+            EffortSlider(rpe: $rpe)
 
             Button {
                 guard canSave else { return }

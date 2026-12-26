@@ -29,14 +29,14 @@ struct HistoryView: View {
             LazyVStack(alignment: .leading, spacing: 12) {
                 monthRow
                 weekStrip
-                HStack(spacing: 8) {
-                    ForEach([("all", "All"), ("strength", "Strength"), ("cardio", "Cardio")], id: \.0) { v, l in
-                        Chip(title: l, on: filter == v) { filter = v }
-                    }
-                    Spacer()
-                    if day != nil { Chip(title: "Clear day") { day = nil } }
-                }
                 weeklyTarget(target)
+                HStack(spacing: 8) {
+                    filterChip("all", "All", icon: nil)
+                    filterChip("strength", "Strength", icon: "dumbbell.fill")
+                    filterChip("cardio", "Cardio", icon: "figure.run")
+                    Spacer()
+                    if day != nil { RoundIconButton(icon: "calendar.badge.minus", label: "Show every day", size: 34, color: Theme.muted) { day = nil } }
+                }
 
                 if shown.isEmpty {
                     Text(rev.isEmpty ? "Nothing logged yet." : "No sessions here.")
@@ -71,16 +71,25 @@ struct HistoryView: View {
 
     private var monthRow: some View {
         HStack(alignment: .center) {
-            HStack(spacing: 8) {
-                Text(weekStart.formatted(.dateTime.month(.wide).year())).capsLabel(Theme.amberText, size: 14)
-                Text("Week \(Calendar(identifier: .iso8601).component(.weekOfYear, from: weekStart))")
-                    .font(Theme.meta(13)).foregroundStyle(Theme.muted)
-            }
+            Text(weekStart.formatted(.dateTime.month(.wide).year())).capsLabel(Theme.amberText, size: 15)
             Spacer()
-            Button { appState.screen = .addPast } label: { Label("Log workout", systemImage: "plus") }
-                .buttonStyle(OutlineButtonStyle())
-                .accessibilityLabel("Add past workout")
+            RoundIconButton(icon: "plus", label: "Add past workout", size: 42) { appState.screen = .addPast }
         }
+    }
+
+    private func filterChip(_ v: String, _ label: String, icon: String?) -> some View {
+        let on = filter == v
+        return Button { filter = v } label: {
+            Group {
+                if let icon { Image(systemName: icon).font(.system(size: 14, weight: .bold)) } else { Text(label).capsLabel(on ? Theme.onAmber : Theme.textBody, size: 13) }
+            }
+            .foregroundStyle(on ? Theme.onAmber : Theme.textBody)
+            .frame(minWidth: 30).frame(height: 32).padding(.horizontal, 10)
+            .background(on ? Theme.amber : Theme.bgPill).clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var weekStrip: some View {
@@ -119,28 +128,22 @@ struct HistoryView: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
     }
 
+    /// This week against your target: a bar and 2/3.
     private func weeklyTarget(_ target: Int) -> some View {
         let done = Stats.weekStats(appState.history, target: target).thisWeek
-        let pct = min(100, Int((Double(done) / Double(max(target, 1)) * 100).rounded()))
-        return CoachCard(padding: 14) {
-            HStack {
-                Text("Weekly target").capsLabel()
-                Spacer()
-                Text("\(pct)% complete").capsLabel(pct >= 100 ? Theme.green : Theme.amberText, size: 12)
-            }
-            ProgressLine(fraction: Double(pct) / 100, color: pct >= 100 ? Theme.green : Theme.amber, height: 7)
-            HStack {
-                Text("\(done) of \(target) sessions finished")
-                Spacer()
-                Text(done >= target ? "Target hit" : "\(target - done) to go")
-            }
-            .font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
+        let hit = done >= target
+        return HStack(spacing: 12) {
+            Image(systemName: hit ? "checkmark.seal.fill" : "target").font(.system(size: 19, weight: .semibold)).foregroundStyle(hit ? Theme.green : Theme.amberText)
+            ProgressLine(fraction: Double(done) / Double(max(target, 1)), color: hit ? Theme.green : Theme.amber, height: 7)
+            Text("\(done)/\(target)").font(Theme.head(18, weight: .bold)).foregroundStyle(hit ? Theme.green : Theme.text)
         }
+        .padding(.horizontal, 4).padding(.vertical, 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Weekly target: \(done) of \(target) sessions")
     }
 
     static func iso(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
-        return f.string(from: d)
+        Helpers.isoDay.string(from: d)
     }
 
     /// The three newest sessions start expanded; older ones are folded.
@@ -155,14 +158,12 @@ struct HistoryView: View {
 
     // MARK: - Read-only cards
 
-    private func cardHeader(_ h: Session, icon: String, open: Bool?) -> some View {
+    private func cardHeader(_ h: Session, open: Bool?) -> some View {
         HStack(spacing: 12) {
-            IconWell(icon: icon, tint: Self.isCardio(h) ? Theme.green : Theme.amberText)
+            BodyPair.works(h.plan.exercises.map(\.name), height: 62)
             VStack(alignment: .leading, spacing: 2) {
-                Text(Self.isCardio(h) ? (h.plan.exercises.first?.name ?? h.plan.sessionType) : h.plan.sessionType)
-                    .font(Theme.body(17, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
-                Text([Helpers.fmtDate(h.date), h.durationMin.map { "\($0) min" }].compactMap { $0 }.joined(separator: " · "))
-                    .font(Theme.meta(13)).foregroundStyle(Theme.muted)
+                Text(h.plan.sessionType).font(Theme.body(17, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(Helpers.fmtDate(h.date)).font(Theme.meta(13)).foregroundStyle(Theme.muted)
             }
             Spacer()
             if let open {
@@ -190,27 +191,25 @@ struct HistoryView: View {
     private func sessionCard(_ h: Session, open: Bool) -> some View {
         let sets = h.log.flatMap { $0.filter(\.isLogged) }
         return CoachCard {
-            cardHeader(h, icon: "dumbbell.fill", open: open)
-            HStack(spacing: 0) {
-                stat("Volume", "\(Stats.sessionVolume(h).formatted()) kg")
-                stat("Sets", "\(sets.count)")
-                stat("Effort", h.fin.map { "RPE \($0.rpe)" } ?? "—", color: Theme.amberText)
+            cardHeader(h, open: open)
+            Wrap(spacing: 16, lineSpacing: 6) {
+                if let m = h.durationMin { IconStat(icon: "clock", value: "\(m) min", label: "Time") }
+                IconStat(icon: Icon.volume, value: "\(Stats.sessionVolume(h).formatted()) kg", label: "Volume")
+                IconStat(icon: Icon.sets, value: "\(sets.count)", label: "Sets")
+                if let f = h.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", tint: Face.color(EffortSlider.mood(f.rpe))) }
             }
-            .padding(.vertical, 8)
-            .background(Theme.bgInput)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
             if open {
                 ForEach(Array(h.plan.exercises.enumerated()), id: \.offset) { exI, ex in
                     let logged = (h.log[safe: exI] ?? []).filter(\.isLogged)
                     let all = logged.isEmpty ? "—" : logged.map(\.formatted).joined(separator: "  ")
                     let best = logged.max { (Double($0.weight) ?? 0) < (Double($1.weight) ?? 0) }
                     HStack(spacing: 10) {
-                        Circle().fill(Theme.amber).frame(width: 6, height: 6)
+                        ExercisePicture(name: ex.name, size: 36)
                         Text(ex.name).font(Theme.body(14.5)).foregroundStyle(Theme.textBody).lineLimit(1)
                         Spacer(minLength: 6)
                         Text(best.map { Self.setShort($0) } ?? "—").font(Theme.head(17, weight: .bold)).foregroundStyle(Theme.amberText)
                     }
-                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
                     .background(Theme.bgPill)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
                     .accessibilityElement(children: .ignore)
@@ -226,14 +225,6 @@ struct HistoryView: View {
         }
     }
 
-    private func stat(_ label: String, _ value: String, color: Color = Theme.text) -> some View {
-        VStack(spacing: 2) {
-            Text(label).capsLabel(Theme.dim, size: 10.5)
-            Text(value).font(Theme.head(17, weight: .bold)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
     /// 24kg×11 → "24kg × 11"; a tick-off set → "✓"
     static func setShort(_ s: SetLog) -> String {
         if !s.weight.isEmpty || !s.reps.isEmpty { return "\(s.weight.isEmpty ? "—" : s.weight + "kg") × \(s.reps.isEmpty ? "?" : s.reps)" }
@@ -244,21 +235,20 @@ struct HistoryView: View {
         let sets = h.log.flatMap { $0.filter(\.isLogged) }
         let km = sets.compactMap { Double($0.dist) }.reduce(0, +)
         let min = sets.compactMap { Double($0.time) }.reduce(0, +)
-        let name = (h.plan.exercises.first?.name ?? "").lowercased()
-        let icon = name.contains("cycl") || name.contains("ride") || name.contains("bike") ? "bicycle"
-            : name.contains("hike") ? "figure.hiking" : name.contains("walk") ? "figure.walk" : "figure.run"
         return CoachCard {
             HStack(spacing: 12) {
-                IconWell(icon: icon, tint: Theme.green)
+                IconWell(icon: ExercisePicture.figure(h.plan.exercises.first?.name ?? "", "cardio"), tint: Theme.green, size: 46)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(h.plan.exercises.first?.name ?? h.plan.sessionType).font(Theme.body(17, weight: .bold)).lineLimit(1)
-                    Text([Helpers.fmtDate(h.date), min > 0 ? "\(Helpers.fmtKg(min)) min" : nil].compactMap { $0 }.joined(separator: " · "))
-                        .font(Theme.meta(13)).foregroundStyle(Theme.muted)
+                    HStack(spacing: 12) {
+                        Text(Helpers.fmtDate(h.date)).font(Theme.meta(13)).foregroundStyle(Theme.muted)
+                        if km > 0 && min > 0 { IconStat(icon: "clock", value: "\(Helpers.fmtKg(min)) min", label: "Time") }
+                    }
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(km > 0 ? "\(Helpers.fmtKg(km)) km" : "\(Helpers.fmtKg(min)) min").font(Theme.head(20, weight: .bold))
-                    if let f = h.fin { Text("RPE \(f.rpe)").capsLabel(Theme.green, size: 11) }
+                    if let f = h.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", tint: Face.color(EffortSlider.mood(f.rpe))) }
                 }
                 Button { sheet = SheetState(id: h.id) } label: {
                     Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.muted)
@@ -284,7 +274,11 @@ struct HistoryView: View {
                 Text(Helpers.fmtDate(d.date)).font(Theme.meta(13)).foregroundStyle(Theme.muted)
             }
             ForEach(Array(d.plan.exercises.enumerated()), id: \.offset) { exI, ex in
-                Text(ex.name).font(Theme.body(14, weight: .semibold)).foregroundStyle(Theme.textBody).padding(.top, 8)
+                HStack(spacing: 10) {
+                    ExercisePicture(name: ex.name, size: 36)
+                    Text(ex.name).font(Theme.body(15, weight: .semibold)).foregroundStyle(Theme.textBody)
+                }
+                .padding(.top, 8)
                 let mode = Stats.logMode(ex.name, d.plan.sessionType)
                 ForEach(Array((d.log[safe: exI] ?? []).enumerated()), id: \.offset) { setI, s in
                     HStack(spacing: 8) {
@@ -306,18 +300,19 @@ struct HistoryView: View {
                     }
                 }
             }
-            Text("Session RPE").font(Theme.meta(13)).foregroundStyle(Theme.muted).padding(.top, 10)
-            SetField(value: d.fin.map { String($0.rpe) } ?? "", placeholder: "1-10", decimal: false) { v in
-                let n = Int(v.filter(\.isNumber)) ?? 0
-                draft?.fin = draft?.fin ?? FinishInfo()
-                draft?.fin?.rpe = min(max(n, 1), 10)
+            EffortSlider(rpe: Binding(get: { draft?.fin?.rpe ?? 7 }, set: { draft?.fin = draft?.fin ?? FinishInfo(); draft?.fin?.rpe = $0 })).padding(.top, 12)
+            HStack(spacing: 10) {
+                Image(systemName: "bandage.fill").font(.system(size: 18)).foregroundStyle(Theme.muted).frame(width: 30)
+                TextField("", text: Binding(get: { draft?.fin?.pain ?? "" }, set: { draft?.fin = draft?.fin ?? FinishInfo(); draft?.fin?.pain = $0 }),
+                          prompt: Text("Pain").foregroundStyle(Theme.dim))
+                    .coachInput()
             }
-            TextField("", text: Binding(get: { draft?.fin?.pain ?? "" }, set: { draft?.fin = draft?.fin ?? FinishInfo(); draft?.fin?.pain = $0 }),
-                      prompt: Text("Pain (empty = none)").foregroundStyle(Theme.dim))
-                .coachInput()
-            TextField("", text: Binding(get: { draft?.fin?.feedback ?? "" }, set: { draft?.fin = draft?.fin ?? FinishInfo(); draft?.fin?.feedback = $0 }),
-                      prompt: Text("Feedback").foregroundStyle(Theme.dim))
-                .coachInput()
+            HStack(spacing: 10) {
+                Image(systemName: "text.bubble.fill").font(.system(size: 18)).foregroundStyle(Theme.muted).frame(width: 30)
+                TextField("", text: Binding(get: { draft?.fin?.feedback ?? "" }, set: { draft?.fin = draft?.fin ?? FinishInfo(); draft?.fin?.feedback = $0 }),
+                          prompt: Text("Feedback").foregroundStyle(Theme.dim))
+                    .coachInput()
+            }
             HStack(spacing: 10) {
                 Button("Save changes") {
                     if let d = draft {
@@ -360,8 +355,7 @@ struct HistoryView: View {
                 sheetButton("Edit", icon: "pencil") { draft = h; sheet = nil }
                 sheetButton("Delete", icon: "trash", color: Theme.red) { sheet = SheetState(id: s.id, deleting: true) }
             } else {
-                Text("Delete for good? It's removed from your log, stats and the coach's memory.")
-                    .font(Theme.body(14)).foregroundStyle(Theme.muted)
+                Text("Gone from your log and stats, for good.").font(Theme.body(14)).foregroundStyle(Theme.muted)
                 Button("Delete") {
                     sheet = nil
                     if let h { Task { await appState.deleteSession(h) } }

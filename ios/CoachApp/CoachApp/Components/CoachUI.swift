@@ -173,7 +173,7 @@ struct SegmentedTabs: View {
     }
 }
 
-/// Square launcher tile: icon well over a caps label.
+/// Square launcher tile: just the picture (VoiceOver reads the name).
 struct LaunchTile: View {
     let icon: String
     let label: String
@@ -181,19 +181,92 @@ struct LaunchTile: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(tint)
-                    .frame(width: 36, height: 36).background(Theme.bgHigh).clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
-                Text(label).capsLabel(Theme.textBody, size: 11).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 12)
+            Image(systemName: icon).font(.system(size: 24, weight: .medium)).foregroundStyle(tint)
+                .frame(maxWidth: .infinity).frame(height: 58)
             .background(Theme.bgCard)
             .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
             .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(label.capitalized)
+        .accessibilityLabel(label)
     }
+}
+
+/// A round glass button with just an icon.
+struct RoundIconButton: View {
+    let icon: String
+    let label: String
+    var size: CGFloat = 46
+    var color: Color = Theme.amberText
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(color)
+                .frame(width: size, height: size)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A workout as a picture: the muscles it works lit up on a body, its name
+/// and a few icons. `list` can be unfolded with the chevron.
+struct WorkoutCard<Badges: View, Corner: View, Actions: View>: View {
+    let name: String
+    /// names, for the picture
+    let exercises: [String]
+    var list: [SavedWorkout.Exercise] = []
+    var color: Color = Theme.amber
+    @ViewBuilder var badges: Badges
+    @ViewBuilder var corner: Corner
+    @ViewBuilder var actions: Actions
+    @State private var open = false
+
+    var body: some View {
+        CoachCard(padding: 14) {
+            HStack(spacing: 16) {
+                BodyPair.works(exercises, height: 136, color: color)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top, spacing: 2) {
+                        Text(name).font(Theme.head(24, weight: .bold)).textCase(.uppercase).tracking(0.5)
+                            .foregroundStyle(Theme.text).lineLimit(2).minimumScaleFactor(0.8).padding(.top, 6)
+                        Spacer(minLength: 0)
+                        corner
+                    }
+                    Wrap(spacing: 12, lineSpacing: 8) { badges }
+                    Spacer(minLength: 0)
+                    HStack(alignment: .bottom) {
+                        if !list.isEmpty {
+                            Button { withAnimation(.snappy(duration: 0.25)) { open.toggle() } } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "list.bullet").font(.system(size: 14, weight: .semibold))
+                                    Text("\(list.count)").font(Theme.head(17, weight: .bold))
+                                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0))
+                                }
+                                .foregroundStyle(Theme.muted).frame(height: 40).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(open ? "Hide the exercises" : "Show the \(list.count) exercises")
+                        }
+                        Spacer(minLength: 0)
+                        actions
+                    }
+                }
+                .frame(minHeight: 136)
+            }
+            if open { ExerciseSummary(exercises: list) }
+        }
+    }
+}
+
+/// The same picture for the same thing everywhere.
+enum Icon {
+    static let effort = "gauge.with.dots.needle.67percent"
+    static let sets = "square.stack.3d.up"
+    static let rest = "timer"
+    static let volume = "scalemass"
 }
 
 /// `.chip` — small pill button.

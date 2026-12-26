@@ -16,6 +16,13 @@ enum Diagnostics {
         #endif
     }
 
+    /// Leaves a breadcrumb in the next crash report: which screen or sheet
+    /// was opened — "where in the app it failed" (privacy page). Names of
+    /// screens only, never anything from the account.
+    static func note(_ what: String) {
+        if crashReports { Crashlytics.crashlytics().log(what) }
+    }
+
     /// Anonymous crash reports (no name, email or account id attached).
     /// On unless the person turns them off in Settings → Privacy;
     /// Crashlytics keeps the choice on this device across launches.

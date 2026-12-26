@@ -38,7 +38,7 @@ struct SyncInfo: Equatable {
     var message: String?
 }
 
-struct WeeklyReviewCache: Codable {
+struct WeeklyReviewCache: Codable, Equatable {
     var week: String
     var at: Double
     var text: String
@@ -46,7 +46,7 @@ struct WeeklyReviewCache: Codable {
     var progressions: String
 }
 
-struct MonthlyReportCache: Codable {
+struct MonthlyReportCache: Codable, Equatable {
     var month: String
     var at: Double
     var text: String
@@ -74,6 +74,7 @@ final class AppState {
                 Thread.callStackSymbols.prefix(6).forEach { print("   ", $0) }
             }
             #endif
+            if screen != oldValue { Diagnostics.note("screen \(screen)") }
         }
     }
     var history: [Session] = [] {
@@ -86,14 +87,20 @@ final class AppState {
     @ObservationIgnored private var statsMemo: [String: Any] = [:]
 
     func memo<T>(_ key: String, _ make: () -> T) -> T {
-        if let v = statsMemo[key] as? T { return v }
+        // (unwrap first: with an optional T, a missing entry casts to a valid nil
+        // and `make` would never run)
+        if let hit = statsMemo[key], let v = hit as? T { return v }
         let v = make()
         statsMemo[key] = v
         return v
     }
     var todayPlan: Session? = nil
-    var chatOpen = false
-    var sheet: AppSheet? = nil
+    var chatOpen = false {
+        didSet { if chatOpen != oldValue { Diagnostics.note(chatOpen ? "chat opened" : "chat closed") } }
+    }
+    var sheet: AppSheet? = nil {
+        didSet { if sheet != oldValue { Diagnostics.note(sheet.map { "sheet \($0.rawValue)" } ?? "sheet closed") } }
+    }
     /// When the notification inbox was last opened (ms) — state `notifSeenAt`.
     var notifSeenAt: Double = 0
     /// Name the user chose in Edit profile — state `displayName` (shared
@@ -296,7 +303,9 @@ final class AppState {
 
     private func persistToday(_ t: Session?) {
         todayPlan = t
-        Cloud.shared.setState("today", t.flatMap { try? JSONValue.encoding($0) })
+        // every typed digit lands here: `todayPlan` is already right, so
+        // don't have Cloud send us off to read the whole state back
+        Cloud.shared.setState("today", t.flatMap { try? JSONValue.encoding($0) }, notify: false)
         WatchSync.shared.publish()
     }
 
@@ -315,12 +324,16 @@ final class AppState {
     }
 
     private func loadStateFromCloud() {
-        let t = decodeState(Session.self, "today")
-        todayPlan = t?.date == Helpers.todayStr() ? t : nil
-        weeklyReview = decodeState(WeeklyReviewCache.self, "weeklyReview")
-        monthlyReport = decodeState(MonthlyReportCache.self, "monthlyReport")
-        if case .number(let n)? = Cloud.shared.stateValue("notifSeenAt") { notifSeenAt = n }
-        if case .string(let n)? = Cloud.shared.stateValue("displayName"), !n.isEmpty { displayNameOverride = n } else { displayNameOverride = nil }
+        // set only what changed — each of these redraws every tab's header
+        let t = decodeState(Session.self, "today").flatMap { $0.isCurrent() ? $0 : nil }
+        if t != todayPlan { todayPlan = t }
+        let weekly = decodeState(WeeklyReviewCache.self, "weeklyReview")
+        if weekly != weeklyReview { weeklyReview = weekly }
+        let monthly = decodeState(MonthlyReportCache.self, "monthlyReport")
+        if monthly != monthlyReport { monthlyReport = monthly }
+        if case .number(let n)? = Cloud.shared.stateValue("notifSeenAt"), n != notifSeenAt { notifSeenAt = n }
+        let name: String? = { if case .string(let n)? = Cloud.shared.stateValue("displayName"), !n.isEmpty { return n }; return nil }()
+        if name != displayNameOverride { displayNameOverride = name }
     }
 
     // MARK: - Profile + notifications
@@ -339,8 +352,14 @@ final class AppState {
         Cloud.shared.setState("displayName", n.isEmpty ? nil : .string(n))
     }
 
+    /// The bell's inbox. Every tab's header asks for it on every redraw and
+    /// it goes through the whole log, so it's kept until something in it
+    /// can have changed. (`history` is read out here so a change redraws.)
     var notifications: [Dashboard.Notice] {
-        Dashboard.notifications(history, weekly: weeklyReview, monthly: monthlyReport)
+        let history = history, weekly = weeklyReview, monthly = monthlyReport
+        return memo("notices|\(Helpers.todayStr())|\(weekly?.at ?? 0)|\(monthly?.at ?? 0)") {
+            Dashboard.notifications(history, weekly: weekly, monthly: monthly)
+        }
     }
 
     var unreadNotifications: Int { notifications.filter { $0.at > notifSeenAt }.count }

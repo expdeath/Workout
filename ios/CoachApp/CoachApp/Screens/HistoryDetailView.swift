@@ -27,20 +27,32 @@ struct HistoryDetailView: View {
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(([Helpers.fmtDate(s.date)] + [s.durationMin.map { "\($0) min" }, kcal > 0 ? "~\(kcal.formatted()) kcal" : nil, s.fin.map { "RPE \($0.rpe)" }].compactMap { $0 })
-                        .joined(separator: " · "))
-                        .font(Theme.meta(14)).foregroundStyle(Theme.muted)
+                    HStack(spacing: 18) {
+                        BodyPair.works(s.plan.exercises.map(\.name), height: 128)
+                        VStack(alignment: .leading, spacing: 9) {
+                            IconStat(icon: "calendar", value: Helpers.fmtDate(s.date), label: "Date", size: 15)
+                            if let m = s.durationMin { IconStat(icon: "clock", value: "\(m) min", label: "Time", size: 15) }
+                            if kcal > 0 { IconStat(icon: "bolt.heart.fill", value: "\(kcal.formatted()) cal", label: "Calories, estimated", size: 15) }
+                            if let f = s.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", tint: Face.color(EffortSlider.mood(f.rpe)), size: 15) }
+                        }
+                    }
+                    .padding(.vertical, 4)
                     if let pain = s.fin?.pain, !pain.isEmpty {
-                        Label(pain, systemImage: "bandage").font(Theme.body(14)).foregroundStyle(Theme.amber)
+                        Label(pain, systemImage: "bandage.fill").font(Theme.body(14)).foregroundStyle(Theme.red)
                     }
 
                     // every exercise in one card: name, then its sets on one line
                     if !exercises.isEmpty {
                         CoachCard {
                             ForEach(Array(exercises.enumerated()), id: \.offset) { i, e in
-                                if i > 0 { Divider().overlay(Theme.border).padding(.vertical, 4) }
-                                Text(e.0).font(Theme.body(15, weight: .semibold))
-                                Text(e.1.map(\.formatted).joined(separator: "  ·  ")).font(Theme.meta(13.5)).foregroundStyle(Theme.muted)
+                                if i > 0 { Divider().overlay(Theme.border).padding(.vertical, 2) }
+                                HStack(spacing: 12) {
+                                    ExercisePicture(name: e.0, sessionType: s.plan.sessionType, size: 44)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(e.0).font(Theme.body(15, weight: .semibold))
+                                        Text(e.1.map(\.formatted).joined(separator: "  ·  ")).font(Theme.meta(13.5)).foregroundStyle(Theme.muted)
+                                    }
+                                }
                             }
                         }
                     }
@@ -48,18 +60,19 @@ struct HistoryDetailView: View {
                         Text(s.fin?.feedback.isEmpty == false ? s.fin!.feedback : "No sets were logged for this session.")
                             .font(Theme.body(13.5)).foregroundStyle(Theme.muted)
                     } else if let fb = s.fin?.feedback, !fb.isEmpty {
-                        Text("\"\(fb)\"").font(Theme.body(13.5)).foregroundStyle(Theme.muted)
+                        Label(fb, systemImage: "text.bubble.fill").font(Theme.body(13.5)).foregroundStyle(Theme.muted)
                     }
 
                     if let d = s.debrief, !d.isEmpty {
                         CoachCard {
-                            CardLabel(text: "Coach debrief")
-                            Text(d).font(Theme.body(14.5)).foregroundStyle(Theme.textBody)
+                            HStack(alignment: .top, spacing: 12) {
+                                IconWell(icon: "brain.head.profile", size: 34).accessibilityElement().accessibilityLabel("Coach debrief").accessibilityAddTraits(.isStaticText)
+                                ExpandableText(text: d, lines: 3)
+                            }
                         }
                     }
 
-                    Divider().overlay(Theme.border).padding(.top, 12)
-                    QLabel(text: "Ask about this session")
+                    Spacer().frame(height: 6)
                     ForEach(Array(messages.enumerated()), id: \.offset) { _, m in
                         ChatBubble(text: m.text, user: m.role == "user")
                     }

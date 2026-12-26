@@ -25,35 +25,28 @@ struct RecordsView: View {
         return ScrollViewReader { proxy in ScrollView {
             VStack(alignment: .leading, spacing: 14) {
 
-                honorRoll(earned: earned, records: records.count)
+                honorRoll(earned: earned, of: milestones.count, records: records.count, history)
 
                 HStack(spacing: 8) {
-                    StatTile(label: "Sessions", value: "\(history.count)", sub: history.isEmpty ? nil : "Active", subColor: Theme.green)
-                    StatTile(label: "Lifted",
-                             value: totalVolume >= 10000 ? "\(Int((Double(totalVolume) / 1000).rounded()))" : String(format: "%.1f", Double(totalVolume) / 1000),
-                             unit: "t", sub: "Lifetime")
-                    StatTile(label: "Streak", value: "\(streak)", unit: "wks", sub: streak >= 2 ? "Hot" : nil, subColor: Theme.amberText)
+                    StatTile(icon: "dumbbell.fill", label: "Sessions", value: "\(history.count)")
+                    StatTile(icon: Icon.volume, label: "Lifted",
+                             value: totalVolume >= 10000 ? "\(Int((Double(totalVolume) / 1000).rounded()))" : String(format: "%.1f", Double(totalVolume) / 1000), unit: "t")
+                    StatTile(icon: "flame.fill", label: "Streak", value: "\(streak)", unit: "wk")
                 }
 
-                HStack(spacing: 8) {
-                    Button { share = ShareItems(items: [shareText(history)]) } label: { Label("Share", systemImage: "square.and.arrow.up") }
-                    Button {
-                        if let url = try? recordsCsv(history) { share = ShareItems(items: [url]) }
-                    } label: { Label("Export CSV", systemImage: "tablecells") }
+                // a wall of medals: lit once earned, a ring filling up until then
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 14) {
+                    ForEach(Dashboard.keyMilestones(history)) { medal($0) }
                 }
-                .buttonStyle(OutlineButtonStyle())
-
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionHead(title: "Key milestones", trailing: "\(earned) of \(milestones.count) complete", trailingColor: Theme.muted)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                        ForEach(Dashboard.keyMilestones(history)) { m in milestoneTile(m) }
-                    }
-                }
+                .padding(.vertical, 14).padding(.horizontal, 6)
+                .background(Theme.bgCard)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
 
                 VStack(alignment: .leading, spacing: 10) {
                     SectionHead(title: "Personal records", trailing: records.count > 6 ? (showAll ? "Top 6" : "All PRs") : nil) { showAll.toggle() }
                     if records.isEmpty {
-                        Text("Log weighted sets to see records.").font(Theme.body(14)).foregroundStyle(Theme.muted)
+                        Text("Log a weight to set one.").font(Theme.body(14)).foregroundStyle(Theme.muted)
                     }
                     ForEach(showAll ? records : Array(records.prefix(6)), id: \.name) { r in
                         recordRow(r, points: series.first { $0.name == r.name }?.points ?? []).id("pr-\(r.name.lowercased())")
@@ -62,13 +55,12 @@ struct RecordsView: View {
 
                 if let next = Dashboard.nextBenchmark(history) {
                     HStack(spacing: 12) {
-                        IconWell(icon: "flame.fill", tint: Theme.amberText, size: 34)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Next benchmark in reach").font(Theme.body(15, weight: .medium))
-                            Text("\(next.goal - next.value) more to unlock \(next.title.lowercased())")
-                                .font(Theme.meta(13)).foregroundStyle(Theme.muted)
+                        IconWell(icon: next.icon, tint: Theme.amberText, size: 38)
+                        VStack(alignment: .leading, spacing: 7) {
+                            Text(next.title).font(Theme.body(15, weight: .medium))
+                            ProgressLine(fraction: Double(next.value) / Double(max(next.goal, 1)))
                         }
-                        Spacer()
+                        Text("\(next.value)/\(next.goal)").font(Theme.head(17, weight: .bold)).foregroundStyle(Theme.amberText)
                     }
                     .padding(14)
                     .background(Theme.bgCard)
@@ -124,41 +116,36 @@ struct RecordsView: View {
         return url
     }
 
-    private func honorRoll(earned: Int, records: Int) -> some View {
+    private func honorRoll(earned: Int, of total: Int, records: Int, _ history: [Session]) -> some View {
         CoachCard(stroke: Theme.amber.opacity(0.35)) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 6) {
-                    StatusPill(text: "Honor roll", color: Theme.amberText, dot: false)
-                    Text("\(earned) milestone\(earned == 1 ? "" : "s") unlocked")
-                        .font(Theme.head(28, weight: .bold)).textCase(.uppercase).tracking(0.5)
-                    Text("\(records) personal record\(records == 1 ? "" : "s") on the board").font(Theme.meta(13)).foregroundStyle(Theme.green)
+            HStack(spacing: 16) {
+                Ring(fraction: Double(earned) / Double(max(total, 1)), size: 76, line: 6) {
+                    Image(systemName: "trophy.fill").font(.system(size: 28)).foregroundStyle(Theme.amberText)
                 }
-                Spacer()
-                Image(systemName: "trophy.fill").font(.system(size: 30)).foregroundStyle(Theme.amberText)
-                    .frame(width: 64, height: 64).background(Theme.amberBg).clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("\(earned)/\(total)").font(Theme.head(34, weight: .bold))
+                    IconStat(icon: "medal.fill", value: "\(records)", label: "Personal records", tint: Theme.green, size: 16)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(earned) of \(total) milestones, \(records) personal records")
+                Spacer(minLength: 0)
+                RoundIconButton(icon: "square.and.arrow.up", label: "Share", size: 44) { share = ShareItems(items: [shareText(history)]) }
+                RoundIconButton(icon: "tablecells", label: "Export CSV", size: 44) {
+                    if let url = try? recordsCsv(history) { share = ShareItems(items: [url]) }
+                }
             }
         }
     }
 
-    private func milestoneTile(_ m: Dashboard.Milestone) -> some View {
-        HStack(spacing: 10) {
-            IconWell(icon: m.icon, tint: m.earned ? Theme.amberText : Theme.dim, size: 32)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(m.title).font(Theme.body(14, weight: .medium)).foregroundStyle(m.earned ? Theme.text : Theme.muted)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                if m.earned {
-                    Label("Unlocked", systemImage: "checkmark.circle.fill").font(Theme.meta(11.5)).foregroundStyle(Theme.green)
-                } else {
-                    ProgressLine(fraction: Double(m.value) / Double(m.goal), height: 4)
-                    Text("\(m.value) / \(m.goal)").font(Theme.meta(11)).foregroundStyle(Theme.dim)
-                }
+    private func medal(_ m: Dashboard.Milestone) -> some View {
+        VStack(spacing: 6) {
+            Ring(fraction: m.earned ? 1 : Double(m.value) / Double(max(m.goal, 1)), color: m.earned ? Theme.amber : Theme.amber.opacity(0.5), size: 56, line: 3) {
+                Image(systemName: m.icon).font(.system(size: 21, weight: .semibold)).foregroundStyle(m.earned ? Theme.amberText : Theme.dim)
             }
+            Text(m.title).font(Theme.meta(12, weight: .medium)).foregroundStyle(m.earned ? Theme.text : Theme.muted).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
-        .background(Theme.bgCard)
-        .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(m.earned ? Theme.amber.opacity(0.35) : Theme.border))
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(m.title): \(m.earned ? "earned" : "\(m.value) of \(m.goal)")")
     }
 
     private func recordRow(_ r: Stats.ExercisePR, points: [Stats.ExercisePoint]) -> some View {
@@ -166,15 +153,11 @@ struct RecordsView: View {
         let isNew = (r.weight?.date ?? "") >= Helpers.daysAgoStr(6)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                IconWell(icon: isNew ? "star.fill" : "medal", tint: isNew ? Theme.amberText : Theme.muted, size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(r.name).font(Theme.body(15, weight: .medium)).lineLimit(1)
-                    HStack(spacing: 6) {
-                        if isNew { Text("New").capsLabel(Theme.amberText, size: 11) }
-                        Text([Stats.muscleGroupOf(r.name), r.e1rm.map { "e1RM \(Helpers.fmtKg($0.v))kg" }].compactMap { $0 }.joined(separator: " · "))
-                            .font(Theme.meta(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                ExercisePicture(name: r.name, size: 46)
+                    .overlay(alignment: .topTrailing) {
+                        if isNew { Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Theme.amberText).padding(3) }
                     }
-                }
+                Text(r.name).font(Theme.body(15, weight: .medium)).lineLimit(2)
                 Spacer(minLength: 4)
                 HStack(alignment: .lastTextBaseline, spacing: 3) {
                     Text(Helpers.fmtKg(r.weight!.w)).font(Theme.head(22, weight: .bold)).foregroundStyle(Theme.amberText)
@@ -184,6 +167,7 @@ struct RecordsView: View {
                     .rotationEffect(.degrees(isOpen ? 180 : 0)).foregroundStyle(Theme.dim)
             }
             if isOpen {
+                if let e = r.e1rm { Text("1RM ≈ \(Helpers.fmtKg(e.v)) kg").font(Theme.head(16, weight: .bold)).foregroundStyle(Theme.muted) }
                 if points.count >= 2 {
                     LineChartView(points: points.map { ChartPoint(label: Self.shortDate($0.date), value: $0.e ?? $0.w) }, unit: "kg", height: 150)
                 } else {
@@ -206,27 +190,27 @@ struct RecordsView: View {
     }
 }
 
-/// `.stat-tile` — caps label, big number, optional caps note.
+/// A picture and a number (VoiceOver reads what it counts).
 struct StatTile: View {
+    let icon: String
     let label: String
     let value: String
     var unit = ""
-    var sub: String? = nil
-    var subColor: Color = Theme.muted
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).capsLabel(Theme.muted, size: 11).lineLimit(1).minimumScaleFactor(0.8)
+        VStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.amberText).frame(height: 24)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value).font(Theme.head(30, weight: .bold))
+                Text(value).font(Theme.head(26, weight: .bold))
                 if !unit.isEmpty { Text(unit).capsLabel(Theme.muted, size: 12) }
             }
-            if let sub { Text(sub).capsLabel(subColor, size: 10.5) }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
         .background(Theme.bgCard)
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(value) \(unit)")
     }
 }
 

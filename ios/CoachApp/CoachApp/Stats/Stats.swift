@@ -8,10 +8,7 @@ enum Stats {
     private static let day: TimeInterval = 86400
 
     static func dateMs(_ iso: String) -> TimeInterval {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        f.timeZone = .current
-        guard let d = f.date(from: iso) else { return 0 }
+        guard let d = Helpers.isoDay.date(from: iso) else { return 0 }
         return d.timeIntervalSince1970 + 12 * 3600
     }
 
@@ -21,7 +18,7 @@ enum Stats {
     /// match, or nil. ICU regex syntax used by NSRegularExpression is
     /// close enough to JS's for every pattern ported here.
     static func firstMatch(_ pattern: String, in text: String, caseInsensitive: Bool = true) -> [String?]? {
-        guard let re = try? NSRegularExpression(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : []) else { return nil }
+        guard let re = regex(pattern, caseInsensitive) else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         guard let m = re.firstMatch(in: text, options: [], range: range) else { return nil }
         var groups: [String?] = []
@@ -31,6 +28,19 @@ enum Stats {
         return groups
     }
 
+    /// Compiled once per pattern: which muscles an exercise works is asked
+    /// for every exercise of every session. (NSCache is thread-safe — the
+    /// prompt builder runs these off the main thread.)
+    private static let regexes = NSCache<NSString, NSRegularExpression>()
+
+    private static func regex(_ pattern: String, _ caseInsensitive: Bool) -> NSRegularExpression? {
+        let key = ((caseInsensitive ? "i" : "c") + pattern) as NSString
+        if let re = regexes.object(forKey: key) { return re }
+        guard let re = try? NSRegularExpression(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : []) else { return nil }
+        regexes.setObject(re, forKey: key)
+        return re
+    }
+
     private static func testRegex(_ pattern: String, _ text: String, caseInsensitive: Bool = true) -> Bool {
         firstMatch(pattern, in: text, caseInsensitive: caseInsensitive) != nil
     }
@@ -38,16 +48,13 @@ enum Stats {
     // MARK: - Dates
 
     static func mondayOf(_ iso: String) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        f.timeZone = .current
-        guard let d = f.date(from: iso) else { return iso }
+        guard let d = Helpers.isoDay.date(from: iso) else { return iso }
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = .current
         let weekday = cal.component(.weekday, from: d) // 1=Sun...7=Sat
         let shift = (weekday + 5) % 7 // Mon=0 ... Sun=6
         let monday = cal.date(byAdding: .day, value: -shift, to: d) ?? d
-        return f.string(from: monday)
+        return Helpers.isoDay.string(from: monday)
     }
 
     static func todayIso() -> String { Helpers.todayStr() }
@@ -104,7 +111,7 @@ enum Stats {
 
     static func weeklyBuckets(_ history: [Session], n: Int = 8) -> [WeeklyBucket] {
         let thisMonday = mondayOf(todayIso())
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
+        let f = Helpers.isoDay
         var buckets: [WeeklyBucket] = []
         for i in stride(from: n - 1, through: 0, by: -1) {
             let start = f.string(from: Date(timeIntervalSince1970: dateMs(thisMonday) - Double(i) * 7 * day))
@@ -142,7 +149,7 @@ enum Stats {
         let thisMonday = mondayOf(todayIso())
         let thisWeek = counts[thisMonday] ?? 0
         var streak = thisWeek >= target ? 1 : 0
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
+        let f = Helpers.isoDay
         var i = 1
         while true {
             let wk = f.string(from: Date(timeIntervalSince1970: dateMs(thisMonday) - Double(i) * 7 * day))
@@ -558,7 +565,7 @@ enum Stats {
 
     // MARK: - Monthly / weekly reports
 
-    struct MonthSummary: Codable {
+    struct MonthSummary: Codable, Equatable {
         var month: String
         var count: Int; var prevCount: Int
         var volume: Int; var prevVolume: Int

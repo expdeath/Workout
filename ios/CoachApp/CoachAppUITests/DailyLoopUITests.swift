@@ -46,7 +46,11 @@ final class DailyLoopUITests: XCTestCase {
 
         button("Very sore").tap()
         XCTAssertEqual(readiness, "25")
-        XCTAssertTrue(app.textFields["Where?"].exists)
+        // where? — tap it on the body; the word goes to the coach
+        let quads = app.descendants(matching: .any)["quads"].firstMatch
+        XCTAssertTrue(quads.waitForExistence(timeout: 3))
+        quads.tap()
+        XCTAssertTrue(app.staticTexts["quads"].waitForExistence(timeout: 3), "the tapped spot is named under the body")
 
         button("Lower back tight?").tap()
         XCTAssertTrue(button("✓ Lower back tight").exists)
@@ -258,7 +262,20 @@ final class DailyLoopUITests: XCTestCase {
         min.typeText(minutes)
         text(title).tap() // dismiss the keyboard
         XCTAssertTrue(button(save).isEnabled)
+        settle(button(save)) // the sheet slides down with the keyboard
         button(save).tap()
         XCTAssertTrue(text(title).waitForNonExistence(timeout: 5))
+    }
+
+    /// Waits until something has stopped moving: on iOS 27 a tap can land
+    /// while a sheet is still sliding, on whatever is under it by then.
+    private func settle(_ el: XCUIElement) {
+        var last = el.frame
+        for _ in 0..<20 {
+            usleep(250_000)
+            let now = el.frame
+            if now == last { return }
+            last = now
+        }
     }
 }

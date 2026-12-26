@@ -59,8 +59,7 @@ struct AddPastView: View {
                     Text("min").font(Theme.meta(13)).foregroundStyle(Theme.muted)
                 }
 
-                QLabel(text: "Effort (RPE)", value: "\(rpe)/10")
-                Slider(value: Binding(get: { Double(rpe) }, set: { rpe = Int($0) }), in: 1...10, step: 1).tint(Theme.amber)
+                EffortSlider(rpe: $rpe).padding(.top, 20)
                 TextField("", text: $feedback, prompt: Text("Notes").foregroundStyle(Theme.dim))
                     .coachInput().padding(.top, 8)
 
@@ -83,10 +82,13 @@ struct AddPastView: View {
         let ex = exercises[exI]
         let mode = Stats.logMode(ex.name, sessionType)
         return CoachCard {
-            TextField("", text: Binding(get: { exercises[exI].name }, set: { exercises[exI].name = $0 }),
-                      prompt: Text("Exercise").foregroundStyle(Theme.dim))
-                .coachInput()
-                .onTapGesture { nameFocus = exI }
+            HStack(spacing: 10) {
+                ExercisePicture(name: ex.name, sessionType: sessionType, size: 46)
+                TextField("", text: Binding(get: { exercises[exI].name }, set: { exercises[exI].name = $0 }),
+                          prompt: Text("Exercise").foregroundStyle(Theme.dim))
+                    .coachInput()
+                    .onTapGesture { nameFocus = exI }
+            }
             // exercise names you've logged before — so names match and
             // progressions line up (the web's <datalist>)
             if nameFocus == exI {
@@ -193,12 +195,10 @@ struct AddPastView: View {
     }
 
     private static func parse(_ iso: String) -> Date {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
-        return f.date(from: iso) ?? Date()
+        Helpers.isoDay.date(from: iso) ?? Date()
     }
 
     private static func iso(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
-        return f.string(from: d)
+        Helpers.isoDay.string(from: d)
     }
 }

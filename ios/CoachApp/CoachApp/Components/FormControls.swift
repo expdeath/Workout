@@ -31,25 +31,32 @@ struct SegGroup: View {
     var body: some View {
         let n = max(columns ?? options.count, 1)
         let wrap = columns != nil // .seg-group--wrap: tighter padding, smaller type
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: n), spacing: 8) {
-            ForEach(options, id: \.value) { opt in
-                let on = value == opt.value
-                Button { value = opt.value } label: {
-                    Text(opt.label)
-                        .font(Theme.body(wrap ? 14 : 15, weight: on ? .bold : .regular))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, wrap ? 11 : 13)
-                        .padding(.horizontal, 6)
-                        .foregroundStyle(on ? Theme.amberText : Theme.textBody)
-                        .background(on ? Theme.amberBg : Theme.bgCard)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusSm).stroke(on ? Theme.amber : Theme.border))
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
+        // one row is a plain HStack: beside other views a lazy grid shrinks and cuts its words
+        if wrap {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: n), spacing: 8) { choices(wrap: true) }
+        } else {
+            HStack(spacing: 8) { choices(wrap: false) }
+        }
+    }
+
+    private func choices(wrap: Bool) -> some View {
+        ForEach(options, id: \.value) { opt in
+            let on = value == opt.value
+            Button { value = opt.value } label: {
+                Text(opt.label)
+                    .font(Theme.body(wrap ? 14 : 15, weight: on ? .bold : .regular))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, wrap ? 11 : 13)
+                    .padding(.horizontal, 6)
+                    .foregroundStyle(on ? Theme.amberText : Theme.textBody)
+                    .background(on ? Theme.amberBg : Theme.bgCard)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusSm).stroke(on ? Theme.amber : Theme.border))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
             }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
     }
 }

@@ -19,10 +19,13 @@ struct SearchView: View {
         let term = q.trimmingCharacters(in: .whitespaces).lowercased()
         let has: (String) -> Bool = { $0.lowercased().contains(term) }
         let history = appState.history
-        var seen = Set<String>()
-        let names = history.flatMap { $0.plan.exercises.map { $0.name.trimmingCharacters(in: .whitespaces) } }
-            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
-        let records = Stats.prRecords(history)
+        // once per change to the log, not once per letter typed
+        let names = appState.memo("search-names") {
+            var seen = Set<String>()
+            return history.flatMap { $0.plan.exercises.map { $0.name.trimmingCharacters(in: .whitespaces) } }
+                .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        }
+        let records = appState.memo("search-records") { Stats.prRecords(history) }
         let exercises = term.count < 2 ? [] : names.filter(has)
             .map { n in (n, records.first { $0.name.lowercased() == n.lowercased() }) }
             .sorted { ($0.1?.count ?? 0) > ($1.1?.count ?? 0) }.prefix(5)
@@ -35,14 +38,12 @@ struct SearchView: View {
         return CoachSheet(title: "Search") {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
-                    if term.count < 2 {
-                        Text("Search exercises, workouts and your log — e.g. “squat”, “push”, “Sept”.").font(Theme.body(13.5)).foregroundStyle(Theme.muted)
-                    } else if exercises.isEmpty && workouts.isEmpty && sessions.isEmpty {
+                    if term.count >= 2, exercises.isEmpty && workouts.isEmpty && sessions.isEmpty {
                         Text("Nothing matches.").font(Theme.body(13.5)).foregroundStyle(Theme.muted)
                     }
                     if !exercises.isEmpty { group("Exercises") }
                     ForEach(Array(exercises), id: \.0) { name, rec in
-                        row(icon: "trophy", title: name, sub: Stats.muscleGroupOf(name) + (rec.map { " · \($0.count) sets logged" } ?? ""),
+                        row(icon: "trophy", exercise: name, title: name, sub: rec.map { "\($0.count) sets" } ?? "",
                             value: rec?.weight.map { "\(Helpers.fmtKg($0.w)) kg × \($0.reps.isEmpty ? "?" : $0.reps)" }) {
                             dismiss(); appState.openRecord(name)
                         }
@@ -79,13 +80,13 @@ struct SearchView: View {
         Text(title).capsLabel(Theme.dim, size: 11).padding(.top, 10).padding(.bottom, 2)
     }
 
-    private func row(icon: String, title: String, sub: String, value: String? = nil, action: @escaping () -> Void) -> some View {
+    private func row(icon: String, exercise: String? = nil, title: String, sub: String, value: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                IconWell(icon: icon, size: 32)
+                if let exercise { ExercisePicture(name: exercise, size: 40) } else { IconWell(icon: icon, size: 40) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(Theme.body(15, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                    Text(sub).font(Theme.meta(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                    if !sub.isEmpty { Text(sub).font(Theme.meta(12.5)).foregroundStyle(Theme.muted).lineLimit(1) }
                 }
                 Spacer()
                 if let value { Text(value).capsLabel(Theme.amberText, size: 13) }

@@ -34,8 +34,6 @@ struct ProfileView: View {
             QLabel(text: "Weekly target", value: "\(target) / week")
             Stepper("Sessions per week", value: $target, in: 1...14)
                 .font(Theme.body(15)).foregroundStyle(Theme.textBody)
-            Text("Sets your streak, consistency and the weekly target bar.")
-                .font(Theme.body(13)).foregroundStyle(Theme.muted).padding(.top, 4)
 
             Spacer(minLength: 20)
             Button("Save") {

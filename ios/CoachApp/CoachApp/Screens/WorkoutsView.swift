@@ -99,52 +99,38 @@ struct WorkoutsView: View {
                 .buttonStyle(BigButtonStyle())
             Button { draft = Self.newDraft(); mode = .edit } label: { Label("New", systemImage: "plus").frame(maxHeight: .infinity) }
                 .buttonStyle(OutlineButtonStyle())
-                .frame(width: 96)
+                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
         }
         .fixedSize(horizontal: false, vertical: true)
 
         if all.contains(where: { !$0.days.isEmpty || $0.isAddOn }) { WeekPlan(all: all) }
 
-        if all.isEmpty {
-            CoachCard {
-                Text("No saved workouts yet").font(Theme.head(22, weight: .bold)).textCase(.uppercase)
-                Text("Snap a photo of your trainer's program, paste it, or tell the coach what you want — it turns it into workouts you can schedule and start in one tap.")
-                    .font(Theme.body(14)).foregroundStyle(Theme.muted)
-            }
-        }
-        let sessions = all.filter { !$0.isAddOn }
-        let addOns = all.filter(\.isAddOn)
-        if !sessions.isEmpty { SectionHead(title: "Workouts") }
-        ForEach(sessions) { card($0) }
-        if !addOns.isEmpty { SectionHead(title: "Add-ons", trailing: "On their days", trailingColor: Theme.muted) }
-        ForEach(addOns) { card($0) }
+        if all.isEmpty { HowItWorks().padding(.top, 24) }
+        ForEach(all) { card($0) } // sessions first, then add-ons
     }
 
     private func card(_ w: SavedWorkout) -> some View {
-        CoachCard {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(w.name).font(Theme.head(22, weight: .bold)).textCase(.uppercase)
-                    WorkoutBadges(w: w)
-                }
-                Spacer()
-                if !w.isAddOn {
-                    Button {
-                        Task { await appState.startSavedWorkout(w.id) }
-                    } label: { Label("Start", systemImage: "arrow.right").labelStyle(TrailingIconLabel()) }
-                        .buttonStyle(OutlineButtonStyle())
-                }
-            }
-            ExerciseSummary(exercises: w.exercises, max: 4)
-            HStack(spacing: 18) {
+        WorkoutCard(name: w.name, exercises: w.exercises.map(\.name), list: w.exercises, color: w.isAddOn ? Theme.green : Theme.amber) {
+            if !w.isAddOn || w.source == "trainer" { WorkoutBadges(w: w) }
+            DayDots(days: Set(w.isAddOn && w.days.isEmpty ? Workouts.weekOrder : w.days))
+        } corner: {
+            Menu {
                 Button { draft = w; mode = .edit } label: { Label("Edit", systemImage: "pencil") }
-                if confirmDel == w.id {
-                    Button("Tap again to delete") { Workouts.delete(w.id); confirmDel = nil }.foregroundStyle(Theme.red)
-                } else {
-                    Button { confirmDel = w.id } label: { Label("Delete", systemImage: "trash") }
-                }
+                Button(role: .destructive) { confirmDel = w.id } label: { Label("Delete", systemImage: "trash") }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.muted)
+                    .frame(width: 40, height: 40).contentShape(Rectangle())
             }
-            .font(Theme.body(13.5)).foregroundStyle(Theme.muted).padding(.top, 4)
+            .accessibilityLabel("Options for \(w.name)")
+        } actions: {
+            if !w.isAddOn {
+                RoundIconButton(icon: "play.fill", label: "Start \(w.name)", size: 52) { Task { await appState.startSavedWorkout(w.id) } }
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { draft = w; mode = .edit }
+        .confirmationDialog("Delete \(w.name)?", isPresented: Binding(get: { confirmDel == w.id }, set: { if !$0 { confirmDel = nil } }), titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { Workouts.delete(w.id); confirmDel = nil }
         }
     }
 
@@ -179,75 +165,96 @@ struct WorkoutsView: View {
         Button("Start over") { mode = .build }
             .font(Theme.body(14, weight: .medium)).foregroundStyle(Theme.muted)
             .frame(maxWidth: .infinity)
-        Text("You can change anything later — open a workout and edit it.").font(Theme.meta(12.5)).foregroundStyle(Theme.dim)
     }
 }
 
-/// Label with the icon after the text ("Start →").
-struct TrailingIconLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) { configuration.title; configuration.icon }
+/// An empty library: photo or words in, workouts out.
+private struct HowItWorks: View {
+    var body: some View {
+        VStack(spacing: 18) {
+            HStack(spacing: 14) {
+                IconWell(icon: "camera.fill", size: 58)
+                Image(systemName: "arrow.right").foregroundStyle(Theme.dim)
+                IconWell(icon: "brain.head.profile", size: 58)
+                Image(systemName: "arrow.right").foregroundStyle(Theme.dim)
+                IconWell(icon: "dumbbell.fill", tint: Theme.green, size: 58)
+            }
+            .font(.system(size: 18, weight: .bold))
+            Text("A photo of a program becomes your workouts.").font(Theme.body(15)).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
-/// Trainer · Kept exact / Coach adapts · Mon · Wed
+/// Whose it is and whether the coach may change it: a person with a name,
+/// and a wand (adapts) or a lock (kept as written).
 struct WorkoutBadges: View {
     let w: SavedWorkout
     var body: some View {
-        HStack(spacing: 6) {
-            if w.source == "trainer" { StatusPill(text: w.trainer.isEmpty ? "Trainer" : "Trainer · \(w.trainer)", color: Theme.green, dot: false).fixedSize() }
-            if !w.isAddOn { StatusPill(text: w.adapt ? "Coach adapts" : "Kept exact", color: Theme.amberText, dot: false).fixedSize() }
-            let days = Workouts.daysLabel(w)
-            Text(days.isEmpty ? "Not scheduled" : days).capsLabel(days.isEmpty ? Theme.dim : Theme.textBody, size: 11).lineLimit(1)
+        HStack(spacing: 12) {
+            if w.source == "trainer" {
+                IconStat(icon: "person.fill", value: w.trainer.isEmpty ? "Trainer" : w.trainer, label: "Trainer", tint: Theme.green)
+            }
+            if !w.isAddOn {
+                Image(systemName: w.adapt ? "wand.and.stars" : "lock.fill").font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(w.adapt ? Theme.amberText : Theme.muted)
+                    .accessibilityLabel(w.adapt ? "The coach adapts it" : "Kept exactly as written")
+            }
         }
     }
 }
 
 struct ExerciseSummary: View {
     let exercises: [SavedWorkout.Exercise]
-    var max = 99
     var body: some View {
         VStack(spacing: 4) {
-            ForEach(Array(exercises.prefix(max).enumerated()), id: \.offset) { _, e in
-                HStack {
+            ForEach(Array(exercises.enumerated()), id: \.offset) { _, e in
+                HStack(spacing: 10) {
+                    ExercisePicture(name: e.name, size: 36)
                     Text(e.name).font(Theme.body(14)).lineLimit(1)
-                    Spacer()
+                    Spacer(minLength: 4)
                     Text("\(e.sets) × \(e.reps)\(e.weight.isEmpty ? "" : " · \(e.weight)")").capsLabel(Theme.amberText, size: 13)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 7)
+                .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
                 .background(Theme.bgPill).clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
-            }
-            if exercises.count > max {
-                Text("+\(exercises.count - max) more").font(Theme.meta(12.5)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
 }
 
-/// Mon–Sun: what's scheduled each day (add-ons as a green dot).
+/// Mon–Sun: the muscles each day works (add-ons as a green dot).
 struct WeekPlan: View {
     let all: [SavedWorkout]
     var body: some View {
         let today = Calendar.current.component(.weekday, from: Date()) - 1
-        HStack(alignment: .top, spacing: 4) {
+        HStack(alignment: .top, spacing: 2) {
             ForEach(Workouts.weekOrder, id: \.self) { d in
                 let s = all.filter { !$0.isAddOn && $0.days.contains(d) }
                 let a = all.filter { $0.isAddOn && ($0.days.isEmpty || $0.days.contains(d)) }
-                VStack(spacing: 4) {
-                    Text(Workouts.weekdays[d]).capsLabel(d == today ? Theme.amberText : Theme.muted, size: 11)
-                    ForEach(s) { Text($0.name).font(Theme.body(11, weight: .semibold)).multilineTextAlignment(.center).lineLimit(2) }
-                    if !a.isEmpty { Circle().fill(Theme.green).frame(width: 6, height: 6) }
-                    if s.isEmpty && a.isEmpty { Text("—").font(Theme.meta(12)).foregroundStyle(Theme.dim) }
+                VStack(spacing: 6) {
+                    Text(Workouts.weekdays[d].prefix(1)).capsLabel(d == today ? Theme.amberText : Theme.muted, size: 12)
+                    dayBody(s)
+                    Circle().fill(a.isEmpty ? .clear : Theme.green).frame(width: 6, height: 6)
                 }
-                .frame(maxWidth: .infinity).padding(.vertical, 6)
+                .frame(maxWidth: .infinity).padding(.vertical, 8)
                 .background(d == today ? Theme.amberBg : Color.clear)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(Workouts.weekdays[d]): \((s + a).map(\.name).joined(separator: ", "))\(s.isEmpty && a.isEmpty ? "rest" : "")")
             }
         }
-        .padding(8)
+        .padding(6)
         .background(Theme.bgCard)
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+    }
+
+    /// The side that shows more of what the day works.
+    private func dayBody(_ sessions: [SavedWorkout]) -> some View {
+        let m = MuscleMap.ofSession(sessions.flatMap { $0.exercises.map(\.name) })
+        let front = Set(BodyFigure.front.compactMap(\.spot))
+        let side: BodyFigure.Side = m.main.filter { !front.contains($0) }.count > m.main.filter(front.contains).count ? .back : .front
+        return BodyFigure(side: side, lit: BodyFigure.colors(m.main, helps: m.helps)).frame(height: 68).opacity(sessions.isEmpty ? 0.35 : 1)
     }
 }
 
@@ -256,18 +263,27 @@ struct KindAndDays: View {
     @Binding var w: SavedWorkout
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SegGroup(options: [("session", "Workout"), ("addon", "Daily add-on")], value: $w.kind)
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
+                SegGroup(options: [("session", "Workout"), ("addon", "Add-on")], value: $w.kind)
+                InfoButton(text: "A workout shows up on Today on its days, or start it whenever you like. An add-on, like daily core, joins your session on its days — no days picked means every session.", label: "Workout or add-on?")
+            }
+            HStack(spacing: 0) {
                 ForEach(Workouts.weekOrder, id: \.self) { d in
-                    Chip(title: Workouts.weekdays[d], on: w.days.contains(d)) {
+                    let on = w.days.contains(d)
+                    Button {
                         if let i = w.days.firstIndex(of: d) { w.days.remove(at: i) } else { w.days.append(d) }
+                    } label: {
+                        Text(Workouts.weekdays[d].prefix(1)).font(Theme.head(16, weight: .bold))
+                            .foregroundStyle(on ? Theme.onAmber : Theme.textBody)
+                            .frame(width: 38, height: 38).background(on ? Theme.amber : Theme.bgPill).clipShape(Circle())
+                            .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Workouts.weekdays[d])
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            Text(w.isAddOn
-                 ? (w.days.isEmpty ? "No days picked = added to every session." : "Added to your session on these days.")
-                 : (w.days.isEmpty ? "Not scheduled — start it from here or the check-in whenever you like." : "Ready to start on these days — Today shows it."))
-                .font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
+            .padding(.vertical, 4)
         }
     }
 }
@@ -279,36 +295,33 @@ struct WorkoutEditor: View {
 
     var body: some View {
         CoachCard {
-            QLabel(text: "Name").padding(.top, -12)
-            TextField("", text: $draft.name, prompt: Text("e.g. Upper A, Leg day, Daily core").foregroundStyle(Theme.dim)).coachInput()
+            TextField("", text: $draft.name, prompt: Text("Name, e.g. Leg day").foregroundStyle(Theme.dim)).coachInput()
             KindAndDays(w: $draft).padding(.top, 4)
-            QLabel(text: "Who wrote it?")
-            SegGroup(options: [("me", "Me"), ("trainer", "My trainer")], value: $draft.source)
+            HStack(spacing: 10) {
+                Image(systemName: "person.fill").font(.system(size: 18)).foregroundStyle(Theme.muted).frame(width: 26).accessibilityLabel("Who wrote it?")
+                SegGroup(options: [("me", "Me"), ("trainer", "My trainer")], value: $draft.source)
+            }
+            .padding(.top, 4)
             if draft.source == "trainer" {
-                TextField("", text: $draft.trainer, prompt: Text("Trainer's name (optional)").foregroundStyle(Theme.dim)).coachInput()
+                TextField("", text: $draft.trainer, prompt: Text("Trainer's name").foregroundStyle(Theme.dim)).coachInput()
             }
             if !draft.isAddOn {
-                Toggle(isOn: $draft.adapt) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Let the coach adapt it").font(Theme.body(15, weight: .medium))
-                        Text(draft.adapt
-                             ? "On a tired or sore day the coach may ease or trim it, and tells you what changed."
-                             : "Off: kept exactly as written — the coach only fills in weights and flags recovery.")
-                            .font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
+                HStack(spacing: 10) {
+                    Image(systemName: draft.adapt ? "wand.and.stars" : "lock.fill").font(.system(size: 18))
+                        .foregroundStyle(draft.adapt ? Theme.amberText : Theme.muted).frame(width: 26)
+                    Toggle(isOn: $draft.adapt) {
+                        HStack(spacing: 0) {
+                            Text("Coach adapts it").font(Theme.body(15, weight: .medium))
+                            InfoButton(text: "On: on a tired or sore day the coach may ease or trim it, and tells you what changed.\n\nOff: kept exactly as written — the coach only fills in weights and flags recovery.", label: "What adapting means")
+                        }
                     }
+                    .tint(Theme.amber)
                 }
-                .tint(Theme.amber).padding(.top, 10)
             }
-            QLabel(text: "Notes")
-            TextField("", text: $draft.notes, prompt: Text("Tempo, warm-up, the trainer's instructions…").foregroundStyle(Theme.dim), axis: .vertical)
-                .lineLimit(2...5).coachInput()
+            TextField("", text: $draft.notes, prompt: Text("Notes").foregroundStyle(Theme.dim), axis: .vertical)
+                .lineLimit(1...5).coachInput()
         }
         CoachCard {
-            HStack {
-                Text("Exercises").capsLabel()
-                Spacer()
-                Text("Weight empty = from history").capsLabel(Theme.dim, size: 10.5)
-            }
             ForEach(draft.exercises.indices, id: \.self) { i in
                 if i > 0 { Divider().overlay(Theme.border).padding(.vertical, 4) }
                 exerciseRow(i)
@@ -324,7 +337,7 @@ struct WorkoutEditor: View {
     private func exerciseRow(_ i: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 2) {
-                Text("\(i + 1)").capsLabel(Theme.amberText).frame(width: 20, alignment: .leading)
+                ExercisePicture(name: draft.exercises[i].name, size: 40).padding(.trailing, 6)
                 TextField("", text: $draft.exercises[i].name, prompt: Text("Exercise").foregroundStyle(Theme.dim)).coachInput()
                 IconButton(icon: "chevron.up", label: "Move up") { move(i, -1) }.disabled(i == 0).frame(width: 30)
                 IconButton(icon: "chevron.down", label: "Move down") { move(i, 1) }.disabled(i == draft.exercises.count - 1).frame(width: 30)
@@ -336,7 +349,7 @@ struct WorkoutEditor: View {
                 small("Weight", $draft.exercises[i].weight, "auto")
                 small("Rest", $draft.exercises[i].rest, "90s")
             }
-            TextField("", text: $draft.exercises[i].notes, prompt: Text("Cue or note (optional)").foregroundStyle(Theme.dim))
+            TextField("", text: $draft.exercises[i].notes, prompt: Text("Cue").foregroundStyle(Theme.dim))
                 .font(Theme.body(14)).padding(.horizontal, 10).padding(.vertical, 8)
                 .background(Theme.bgInput).clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
         }
@@ -376,19 +389,20 @@ struct WorkoutBuilder: View {
 
     var body: some View {
         CoachCard {
-            SegGroup(options: [("trainer", "From my trainer"), ("me", "Describe it")], value: $source)
-            Text(source == "trainer"
-                 ? "Paste the program your trainer sent, or add a photo of it. The coach copies it exactly — every exercise, set and rep — and splits a multi-day plan into separate workouts."
-                 : "Tell the coach what you want, e.g. “15 minutes of core every day” or “upper body with dumbbells, 45 min, Mon and Thu”. It builds it around your goals, equipment and history.")
-                .font(Theme.body(13.5)).foregroundStyle(Theme.muted)
-            if source == "trainer" {
-                TextField("", text: $trainer, prompt: Text("Trainer's name (optional)").foregroundStyle(Theme.dim)).coachInput()
+            HStack(spacing: 4) {
+                SegGroup(options: [("trainer", "Copy a program"), ("me", "Describe it")], value: $source)
+                InfoButton(text: source == "trainer"
+                           ? "The coach copies the program exactly — every exercise, set and rep — and splits a multi-day plan into separate workouts."
+                           : "The coach builds it around your goals, equipment and history.", label: "How it works")
             }
-            TextField("", text: $text, prompt: Text(source == "trainer" ? "Day A — Mon\nBench press 4x6 @ 70kg, rest 2 min\n…" : "What do you want to do, and when?").foregroundStyle(Theme.dim), axis: .vertical)
+            if source == "trainer" {
+                TextField("", text: $trainer, prompt: Text("Trainer's name").foregroundStyle(Theme.dim)).coachInput()
+            }
+            TextField("", text: $text, prompt: Text(source == "trainer" ? "Day A — Mon\nBench press 4x6 @ 70kg, rest 2 min\n…" : "Upper body with dumbbells, 45 min, Mon and Thu").foregroundStyle(Theme.dim), axis: .vertical)
                 .lineLimit(5...12).coachInput()
             HStack(spacing: 10) {
                 PhotosPicker(selection: $pick, matching: .images) {
-                    Label(photo == nil ? "Add a photo" : "Change photo", systemImage: "photo")
+                    Label(photo == nil ? "Photo" : "Change", systemImage: "camera.fill")
                 }
                 .buttonStyle(OutlineButtonStyle())
                 if let photo {
@@ -397,7 +411,7 @@ struct WorkoutBuilder: View {
                     Button("Remove") { self.photo = nil; pick = nil }.font(Theme.body(13.5)).foregroundStyle(Theme.muted)
                 }
             }
-            Text("The photo is only sent to the coach to read — it isn't stored.").font(Theme.meta(12)).foregroundStyle(Theme.dim)
+            if photo != nil { Label("Read by the coach, not stored", systemImage: "lock.fill").font(Theme.meta(12)).foregroundStyle(Theme.dim) }
             if !error.isEmpty { ErrorBox(text: error) }
             Button(busy ? "The coach is reading it…" : "Build my workouts") { Task { await build() } }
                 .buttonStyle(BigButtonStyle())

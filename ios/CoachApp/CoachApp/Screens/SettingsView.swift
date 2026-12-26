@@ -54,31 +54,40 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 18) {
                 if account != nil { profileCard }
 
-                group("Preferences", note: "Coach logic") {
-                    SettingsRow(icon: "crown", tint: Cloud.shared.proActive ? Theme.green : Theme.amberText, title: "COACH Pro",
-                                subtitle: Cloud.shared.proActive ? (Cloud.shared.proTrial ? "Active · free trial" : "Active") : "AI coach with no key to set up · 7 days free") { detail = "pro" }
-                    SettingsRow(icon: "brain.head.profile", title: "AI Coach", subtitle: coachStatus) { detail = "coach" }
-                    SettingsRow(icon: "bell.badge", title: "Alerts & reports", subtitle: alertsStatus) { detail = "alerts" }
-                    SettingsRow(icon: "target", tint: Theme.green, title: "Weekly target", subtitle: "Streak, consistency and the target bar") { detail = "target" } trailing: {
+                group("Preferences") {
+                    SettingsRow(icon: "crown", tint: Cloud.shared.proActive ? Theme.green : Theme.amberText, title: "COACH Pro") { detail = "pro" } trailing: {
+                        if Cloud.shared.proActive { status(true, Cloud.shared.proTrial ? "Active, free trial" : "Active") }
+                    }
+                    SettingsRow(icon: "brain.head.profile", title: "AI Coach") { detail = "coach" } trailing: {
+                        status(AIConsent.allowed && Cloud.shared.aiReady, coachStatus)
+                    }
+                    SettingsRow(icon: "bell.badge", title: "Alerts & reports") { detail = "alerts" } trailing: {
+                        Text(alertsStatus).capsLabel(Theme.amberText, size: 14)
+                    }
+                    SettingsRow(icon: "target", tint: Theme.green, title: "Weekly target") { detail = "target" } trailing: {
                         Text("\(Dashboard.weeklyTarget(LocalStore.shared.backup.aiSettings))/wk").capsLabel(Theme.amberText, size: 14)
                     }
                 }
 
-                group("Devices & sensors", note: watchStatus.hasPrefix("Synced") ? "All synced" : nil) {
-                    SettingsRow(icon: "applewatch", tint: Theme.green, title: "Apple Watch & Health", subtitle: watchStatus) { detail = "watch" }
-                    SettingsRow(icon: "scalemass", title: "Barbell & plate setup", subtitle: plateSummary) { detail = "gym" } trailing: {
-                        Text("\(Helpers.fmtKg(Double(barKg) ?? Helpers.defaultBarKg))kg bar").capsLabel(Theme.textBody, size: 13)
+                group("Devices") {
+                    SettingsRow(icon: "applewatch", tint: Theme.green, title: "Apple Watch & Health") { detail = "watch" } trailing: {
+                        status(watchStatus == "Synced today", watchStatus)
+                    }
+                    SettingsRow(icon: "scalemass", title: "Barbell & plate setup") { detail = "gym" } trailing: {
+                        Text("\(Helpers.fmtKg(Double(barKg) ?? Helpers.defaultBarKg))kg").capsLabel(Theme.textBody, size: 13)
                     }
                 }
 
-                group("Data & account", note: "Cloud vault") {
+                group("Data & account") {
                     if GitHubSync.enabled {
-                        SettingsRow(icon: "icloud", tint: Theme.green, title: "Cloud backup", subtitle: backupStatus) { detail = "sync" }
+                        SettingsRow(icon: "icloud", tint: Theme.green, title: "Cloud backup") { detail = "sync" } trailing: {
+                            status(!backupStatus.hasPrefix("Backup failed"), backupStatus)
+                        }
                     }
-                    SettingsRow(icon: "square.and.arrow.up", title: "Export workout log", subtitle: "CSV · JSON backup · import") { detail = "data" }
-                    SettingsRow(icon: "hand.raised", title: "Privacy", subtitle: crashReports ? "Crash reports on" : "Crash reports off") { detail = "privacy" }
+                    SettingsRow(icon: "square.and.arrow.up", title: "Export workout log") { detail = "data" }
+                    SettingsRow(icon: "hand.raised", title: "Privacy") { detail = "privacy" }
                     if account != nil {
-                        SettingsRow(icon: "bubble.left.and.text.bubble.right", title: "Send feedback", subtitle: "Straight to the developer") { detail = "account" }
+                        SettingsRow(icon: "bubble.left.and.text.bubble.right", title: "Send feedback") { detail = "account" }
                     }
                     SettingsRow(icon: "info.circle", tint: Theme.muted, title: "About COACH", subtitle: nil) { detail = "about" }
                 }
@@ -99,8 +108,10 @@ struct SettingsView: View {
                     }
                     .buttonStyle(OutlineButtonStyle(color: Theme.red))
                     if !signOutMsg.isEmpty { Text(signOutMsg).font(Theme.body(13.5)).foregroundStyle(Theme.amberText) }
-                    Text("Signing out clears this device, including exercise photos. Your log stays in the cloud.")
-                        .font(Theme.body(12.5)).foregroundStyle(Theme.dim)
+                    if confirmOut { // said when it matters, not all the time
+                        Label("Exercise photos on this iPhone go too. Your log stays in the cloud.", systemImage: "photo.badge.exclamationmark")
+                            .font(Theme.body(13)).foregroundStyle(Theme.muted)
+                    }
                     Button { detail = "delete" } label: { Label("Delete account", systemImage: "trash") }
                         .font(Theme.body(14, weight: .medium)).foregroundStyle(Theme.red).padding(.top, 6)
                 }
@@ -147,10 +158,16 @@ struct SettingsView: View {
         .accessibilityLabel("Edit profile")
     }
 
-    private func group(_ title: String, note: String?, @ViewBuilder _ rows: () -> some View) -> some View {
+    /// A tick when it's working, an amber mark when it needs you; VoiceOver
+    /// reads the detail, which is also inside the row's sheet.
+    private func status(_ ok: Bool, _ detail: String) -> some View {
+        Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle").font(.system(size: 18, weight: .medium))
+            .foregroundStyle(ok ? Theme.green : Theme.amberText).accessibilityLabel(detail)
+    }
+
+    private func group(_ title: String, @ViewBuilder _ rows: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionHead(title: title, trailing: note, trailingColor: note == "All synced" ? Theme.green : Theme.muted)
-                .padding(.horizontal, 4)
+            SectionHead(title: title).padding(.horizontal, 4)
             RowGroup { rows() }
         }
     }
@@ -213,10 +230,6 @@ struct SettingsView: View {
         return HealthKitSync.requested ? "Connected · nothing today yet" : "Not connected"
     }
 
-    private var plateSummary: String {
-        (Helpers.parsePlates(plates) ?? Helpers.defaultPlates).map(Helpers.fmtKg).joined(separator: " / ") + " kg plates"
-    }
-
     private var backupStatus: String {
         let last = GitHubSync.lastSync()
         if last?.status == "ok", let at = ISO8601DateFormatter.withMillis.date(from: last!.at) ?? ISO8601DateFormatter().date(from: last!.at) {
@@ -228,10 +241,13 @@ struct SettingsView: View {
 
     private var targetSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            QLabel(text: "Sessions per week", value: "\(target)")
-            Stepper("Weekly target", value: $target, in: 1...14).labelsHidden()
-            Text("Your streak counts weeks that hit this, and Progress measures consistency against it.")
-                .font(Theme.body(13.5)).foregroundStyle(Theme.muted)
+            HStack {
+                Text("\(target)").font(Theme.head(48, weight: .bold)).foregroundStyle(Theme.amberText)
+                Text("/ week").font(Theme.body(16)).foregroundStyle(Theme.muted)
+                InfoButton(text: "Your streak counts weeks that hit this, and Progress measures consistency against it.")
+                Spacer()
+                Stepper("Weekly target", value: $target, in: 1...14).labelsHidden()
+            }
             Button("Save target") {
                 LocalStore.shared.updateAISettings { $0.weeklyTarget = target }
                 LocalStore.shared.logEvent(type: "weekly_target_saved", data: ["target": .number(Double(target))])
@@ -245,7 +261,6 @@ struct SettingsView: View {
 
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            QLabel(text: "Send feedback to the developer")
             TextField("", text: Binding(get: { feedback }, set: { feedback = String($0.prefix(2000)) }),
                       prompt: Text("Bugs, ideas, anything…").foregroundStyle(Theme.dim), axis: .vertical)
                 .lineLimit(3...8).coachInput()
@@ -287,8 +302,7 @@ struct SettingsView: View {
                 .font(Theme.body(13.5)).tint(Theme.amberText)
             }
             if Cloud.shared.proActive {
-                Text("You're on COACH Pro — no key needed; the coach runs on COACH's server.")
-                    .font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
+                Label("COACH Pro — no key needed", systemImage: "crown.fill").font(Theme.meta(13)).foregroundStyle(Theme.green)
             }
             if !Cloud.shared.proActive && !Cloud.shared.aiReady {
                 Button("Get COACH Pro — no key needed") { detail = "pro" }
@@ -398,11 +412,8 @@ struct SettingsView: View {
         let today = Cloud.shared.stateValue("healthText-\(Helpers.todayStr())")
         let text: String? = { if case .string(let t)? = today { return t }; return nil }()
         return section {
-            Text(watchStatus).font(Theme.meta(13.5)).foregroundStyle(watchStatus == "Synced today" ? Theme.green : Theme.muted)
-            if let text {
-                Text("Today: \(Stats.fmtHealthLine(Stats.parseHealthNumbers(text)).isEmpty ? text : Stats.fmtHealthLine(Stats.parseHealthNumbers(text)))")
-                    .font(Theme.body(14)).foregroundStyle(Theme.green)
-            }
+            Label(watchStatus, systemImage: "applewatch").font(Theme.body(15, weight: .medium)).foregroundStyle(watchStatus == "Synced today" ? Theme.green : Theme.muted)
+            if let text { HealthChips(text: text) }
             if let inbox = GitHubSync.lastInbox() {
                 Text("Last delivery \(Date(timeIntervalSince1970: inbox.at / 1000).formatted(date: .abbreviated, time: .shortened))")
                     .font(Theme.meta(13)).foregroundStyle(Theme.muted)
@@ -534,7 +545,7 @@ struct SettingsView: View {
             })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Crash reports").font(Theme.body(15, weight: .medium))
-                    Text("If COACH crashes, send an anonymous report (device model, iOS version, where it failed — no name, email or workouts) so it can be fixed.")
+                    Text("Anonymous: device, iOS version, where it failed. No name, email or workouts.")
                         .font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
                 }
             }
@@ -546,26 +557,26 @@ struct SettingsView: View {
 
     // MARK: - Alerts & reports (account state `prefs`, shared with the web app)
 
-    private static let prefRows: [(group: String, rows: [(key: String, title: String, sub: String)])] = [
+    private static let prefRows: [(group: String, rows: [(key: String, title: String, icon: String)])] = [
         ("Rest timer", [
-            ("restSound", "Sound", "A chime when the rest ends"),
-            ("restVibrate", "Vibration", "A buzz when the rest ends"),
-            ("restNotify", "Notification", "Alert when the phone is locked or you're in another app"),
+            ("restSound", "Sound", "speaker.wave.2.fill"),
+            ("restVibrate", "Vibration", "iphone.radiowaves.left.and.right"),
+            ("restNotify", "Notification", "bell.fill"),
         ]),
         ("During a workout", [
-            ("keepAwake", "Keep screen awake", "The screen stays on while you rest"),
+            ("keepAwake", "Keep screen awake", "sun.max.fill"),
         ]),
         ("AI reports", [
-            ("weeklyReview", "Weekly review", "Written every Sunday from your week"),
-            ("monthlyReport", "Monthly report", "Written in the first week of a new month"),
-            ("debrief", "Post-workout debrief", "Two sentences from the coach after each session"),
+            ("weeklyReview", "Weekly review", "text.magnifyingglass"),
+            ("monthlyReport", "Monthly report", "calendar"),
+            ("debrief", "Post-workout debrief", "brain.head.profile"),
         ]),
     ]
 
     private var alertsStatus: String {
         _ = prefsTick
         let on = Self.prefRows.flatMap(\.rows).filter { Prefs.isOn($0.key) }.count
-        return "\(on) of 7 on · rest timer, screen, AI reports"
+        return "\(on)/7"
     }
 
     private var alertsSection: some View {
@@ -581,9 +592,9 @@ struct SettingsView: View {
                             LocalStore.shared.logEvent(type: "pref_changed", data: ["key": .string(r.key), "on": .bool(on)])
                         }
                     )) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 12) {
+                            IconWell(icon: r.icon, size: 34)
                             Text(r.title).font(Theme.body(15, weight: .medium))
-                            Text(r.sub).font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
                         }
                     }
                     .tint(Theme.amber)

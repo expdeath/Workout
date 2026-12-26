@@ -44,8 +44,7 @@ struct ProgressScreen: View {
                     if !recModes.isEmpty {
                         recoveryCard(recModes, history: all, health: health)
                     } else {
-                        Text("Recovery charts appear after two days of Health data.")
-                            .font(Theme.body(13.5)).foregroundStyle(Theme.muted)
+                        Label("Needs 2 days of Health data", systemImage: "heart.text.square").font(Theme.body(13.5)).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -62,11 +61,11 @@ struct ProgressScreen: View {
         let delta = Dashboard.deltaPercent(r.sessions, r.prevSessions)
         let streak = Stats.weekStats(all, target: target).streak
         return HStack(spacing: 0) {
-            summaryCol("Sessions", "\(r.sessions)", sub: delta.map { "\($0 >= 0 ? "↗ +" : "↘ ")\($0)%" } ?? "Logged", subColor: delta == nil ? Theme.muted : ((delta ?? 0) >= 0 ? Theme.green : Theme.red))
+            summaryCol("dumbbell.fill", "Sessions", "\(r.sessions)", delta: delta)
             Rectangle().fill(Theme.border).frame(width: 1, height: 52)
-            summaryCol("Volume", r.volume >= 10000 ? "\(r.volume / 1000)T" : "\(Helpers.fmtKg(Double(r.volume) / 1000))T", sub: "Lifted", subColor: Theme.muted)
+            summaryCol(Icon.volume, "Volume", r.volume >= 10000 ? "\(r.volume / 1000) t" : "\(Helpers.fmtKg(Double(r.volume) / 1000)) t")
             Rectangle().fill(Theme.border).frame(width: 1, height: 52)
-            summaryCol("Streak", "\(streak)wk", sub: streak > 0 ? "Active" : "—", subColor: streak > 0 ? Theme.amberText : Theme.muted)
+            summaryCol("flame.fill", "Streak", "\(streak) wk")
         }
         .padding(.vertical, 14)
         .background(Theme.bgCard)
@@ -74,33 +73,33 @@ struct ProgressScreen: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
     }
 
-    private func summaryCol(_ label: String, _ value: String, sub: String?, subColor: Color) -> some View {
-        VStack(spacing: 3) {
-            Text(label).capsLabel(Theme.muted, size: 11)
-            Text(value).font(Theme.head(30, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
-            if let sub { Text(sub).capsLabel(subColor, size: 11) }
+    private func summaryCol(_ icon: String, _ label: String, _ value: String, delta: Int? = nil) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.amberText).frame(height: 24)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(value).font(Theme.head(26, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+                if let delta { Text("\(delta >= 0 ? "+" : "−")\(abs(delta))%").font(Theme.head(13, weight: .bold)).foregroundStyle(delta >= 0 ? Theme.green : Theme.red) }
+            }
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(value)\(delta.map { ", \($0 >= 0 ? "up" : "down") \(abs($0)) percent" } ?? "")")
     }
 
     private func consistency(_ all: [Session], target: Int) -> some View {
         let pct = Dashboard.compliance(all, weeks: weeks, target: target)
         return CoachCard {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Consistency").font(Theme.head(22, weight: .bold)).textCase(.uppercase).tracking(0.5)
-                    Text("Daily training frequency").font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
-                }
+            HStack {
+                Text("Consistency").font(Theme.head(22, weight: .bold)).textCase(.uppercase).tracking(0.5)
                 Spacer()
-                StatusPill(text: "\(pct)% compliance", color: pct >= 80 ? Theme.green : Theme.amberText)
+                Ring(fraction: Double(pct) / 100, color: pct >= 80 ? Theme.green : Theme.amber, size: 46) {
+                    Text("\(pct)%").font(Theme.head(13, weight: .bold))
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(pct)% of your target of \(target) sessions a week")
             }
             TrainingHeatmapView(days: all.reduce(into: [String: Int]()) { $0[$1.date, default: 0] += Stats.sessionVolume($1) }, weeks: weeks)
                 .padding(.vertical, 6)
-            HStack {
-                Text("Target: \(target) sessions/wk").font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
-                Spacer()
-                HeatLegend()
-            }
         }
     }
 
@@ -119,12 +118,9 @@ struct ProgressScreen: View {
             let latest = vals.last ?? 0, first = vals.first ?? 0
             let isPR = latest >= (vals.max() ?? 0) && latest > first
             CoachCard {
-                HStack(alignment: .top) {
+                HStack(spacing: 12) {
+                    ExercisePicture(name: sel.name, size: 52)
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            if isPR { StatusPill(text: "New PR", color: Theme.amberText, dot: false) }
-                            Text("Lift progression").capsLabel()
-                        }
                         Text(sel.name).font(Theme.head(22, weight: .bold)).textCase(.uppercase).tracking(0.5).lineLimit(2)
                     }
                     Spacer()
@@ -139,7 +135,8 @@ struct ProgressScreen: View {
                     Text("\(Helpers.fmtKg(latest))").font(Theme.head(36, weight: .bold)).foregroundStyle(Theme.amberText)
                     Text("kg").capsLabel(Theme.amberText, size: 15)
                     let d = latest - first
-                    Text("\(d >= 0 ? "+" : "")\(Helpers.fmtKg(d)) kg progression").capsLabel(d >= 0 ? Theme.green : Theme.red, size: 12)
+                    Label("\(d >= 0 ? "+" : "")\(Helpers.fmtKg(d))", systemImage: d >= 0 ? "arrow.up.right" : "arrow.down.right").labelStyle(.titleAndIcon).font(Theme.head(16, weight: .bold)).foregroundStyle(d >= 0 ? Theme.green : Theme.red)
+                    if isPR { Image(systemName: "trophy.fill").font(.system(size: 16)).foregroundStyle(Theme.amberText).accessibilityLabel("New PR") }
                 }
                 LineChartView(points: pts.map { ChartPoint(label: RecordsView.shortDate($0.date), value: metric == "e" ? ($0.e ?? $0.w) : $0.w) },
                               unit: "kg", color: Theme.amber, height: 170)
@@ -178,8 +175,17 @@ struct ProgressScreen: View {
         let balance = Stats.muscleBalance(all)
         if !balance.isEmpty {
             CoachCard {
-                SectionHead(title: "Muscle balance", trailing: "14 days", trailingColor: Theme.muted)
+                HStack {
+                    Text("14 days").capsLabel()
+                    Spacer()
+                    InfoButton(text: "Brighter = more sets in the last 14 days. Red = not trained for 10 days or more.", label: "What the colors mean")
+                }
                 let maxSets = max(balance.map(\.sets).max() ?? 1, 1)
+                BodyPair(lit: balance.reduce(into: [:]) { out, b in
+                    let c: Color = (b.lastDaysAgo ?? 0) >= 10 ? Theme.red
+                        : b.sets == 0 ? BodyFigure.idle : Theme.bgInput.mix(with: Theme.amber, by: 0.35 + 0.65 * Double(b.sets) / Double(maxSets), in: .device)
+                    for spot in MuscleMap.ofGroup(b.group) { out[spot] = c }
+                }, height: 220, label: "Muscle balance").frame(maxWidth: .infinity)
                 ForEach(balance, id: \.group) { b in
                     let gap = (b.lastDaysAgo ?? 0) >= 10
                     HStack(spacing: 10) {
@@ -241,11 +247,12 @@ struct ProgressScreen: View {
         return CoachCard {
             HStack {
                 Image(systemName: "heart.text.square").foregroundStyle(Theme.green)
-                Text("Recovery & \(active.label)").capsLabel()
+                Text(active.label).capsLabel()
+                InfoButton(text: active.desc)
                 Spacer()
                 if let r = readiness {
-                    StatusPill(text: r.tone == .good ? "Optimal recovery" : r.tone == .ok ? "Steady" : "Strained",
-                               color: r.tone == .good ? Theme.green : r.tone == .ok ? Theme.amberText : Theme.red)
+                    Face(mood: r.tone == .good ? 1 : r.tone == .ok ? 0 : -1, size: 28)
+                        .accessibilityHidden(false).accessibilityLabel("Recovery: \(r.label)")
                 }
             }
             HStack(alignment: .lastTextBaseline, spacing: 8) {
@@ -263,7 +270,6 @@ struct ProgressScreen: View {
                     ForEach(modes, id: \.key) { m in Chip(title: m.label, on: m.key == active.key) { recMode = m.key } }
                 }
             }
-            Text(active.desc).font(Theme.body(13)).foregroundStyle(Theme.muted)
         }
     }
 }

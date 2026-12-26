@@ -13,7 +13,9 @@ struct CoachChatView: View {
     @State private var error = ""
 
     private static let prefix = "chat-"
-    private static let starters = ["Shoulder feels off — what do I swap?", "Too tired for legs. Alternatives?", "How heavy should warm-up sets be?"]
+    /// tap a picture; the whole question lands in the text field
+    private static let starters = [("bandage.fill", "Pain", "Shoulder feels off — what do I swap?"), ("moon.zzz.fill", "Tired", "Too tired for legs. Alternatives?"),
+                                   ("flame.fill", "Warm-up", "How heavy should warm-up sets be?")]
     private var key: String { Self.prefix + Helpers.todayStr() }
 
     var body: some View {
@@ -22,14 +24,19 @@ struct CoachChatView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         if messages.isEmpty {
-                            // tap a starter instead of reading a paragraph of examples
-                            ForEach(Self.starters, id: \.self) { q in
-                                Button { input = q } label: {
-                                    Text(q).font(Theme.body(14.5)).foregroundStyle(Theme.textBody)
-                                        .padding(.horizontal, 14).padding(.vertical, 10)
+                            HStack(spacing: 10) {
+                                ForEach(Self.starters, id: \.1) { icon, word, question in
+                                    Button { input = question } label: {
+                                        VStack(spacing: 8) {
+                                            Image(systemName: icon).font(.system(size: 24, weight: .medium)).foregroundStyle(Theme.amberText).frame(height: 28)
+                                            Text(word).font(Theme.body(14, weight: .medium)).foregroundStyle(Theme.textBody)
+                                        }
+                                        .frame(maxWidth: .infinity).padding(.vertical, 14)
                                         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(question)
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                         ForEach(Array(messages.enumerated()), id: \.offset) { _, m in

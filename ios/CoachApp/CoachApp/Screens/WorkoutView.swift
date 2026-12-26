@@ -39,9 +39,12 @@ struct WorkoutView: View {
     @State private var restTask: Task<Void, Never>?
     @State private var mediaVersion = 0 // bump to re-read thumbnails
     @State private var viewer: MediaStore.Item?
-    @State private var pickFor: String? // exercise name awaiting a photo/clip
+    @State private var picking = false // the photo picker is open
+    @State private var pickFor: String? // exercise the picked photo/clip is for
     @State private var pickedItem: PhotosPickerItem?
     @State private var mediaError: String?
+    /// exercises whose tip (last time + the coach's note) is open
+    @State private var tips: Set<Int> = []
 
     private static let efforts = ["", "easy", "good", "grind"]
 
@@ -61,43 +64,26 @@ struct WorkoutView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if confirmCancel == "top" { cancelConfirm(t).padding(.top, 10) }
 
-                Text(p.sessionType.uppercased())
-                    .font(Theme.head(40, weight: .bold)).foregroundStyle(Theme.amber)
-                    .padding(.top, 4)
-                Text([p.title, p.estTimeMin > 0 ? "~\(p.estTimeMin) min" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(Theme.body(15)).foregroundStyle(Theme.muted)
+                overview(p)
 
-                ReadinessBar(value: p.recoveryScore ?? 50, label: "Recovery").padding(.top, 14)
-
-                // why + warm-up in one quiet card; the reasoning folds to 2 lines
-                card {
-                    if !p.reasoning.isEmpty { ExpandableText(text: p.reasoning, lines: 2) }
-                    if !p.concerns.isEmpty {
-                        Label(p.concerns, systemImage: "exclamationmark.triangle.fill")
-                            .font(Theme.body(14)).foregroundStyle(Theme.amber)
-                    }
-                    if !p.warmup.isEmpty {
-                        (Text("Warm-up  ").font(Theme.body(14, weight: .semibold)).foregroundStyle(Theme.muted)
-                         + Text(p.warmup.joined(separator: " · ")).font(Theme.body(14)).foregroundStyle(Theme.textBody))
-                            .padding(.top, p.reasoning.isEmpty ? 0 : 4)
+                if !p.concerns.isEmpty {
+                    card {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.amber)
+                            ExpandableText(text: p.concerns, lines: 2)
+                        }
                     }
                 }
-                .padding(.top, 4)
+                if !p.warmup.isEmpty {
+                    step(ExercisePicture.figure(p.warmup.joined(separator: " "), "cardio"), p.warmup, spoken: "Warm-up")
+                }
 
                 exerciseCards(t)
 
                 if let c = p.cardio, !(c.desc.isEmpty && c.duration.isEmpty) {
-                    card {
-                        label("Cardio")
-                        Text([c.desc, c.duration].filter { !$0.isEmpty }.joined(separator: " · ")).font(Theme.body(14.5))
-                    }
+                    step(ExercisePicture.figure(c.desc, "cardio"), [c.desc, c.duration].filter { !$0.isEmpty }, spoken: "Cardio")
                 }
-                if !p.cooldown.isEmpty {
-                    card {
-                        label("Cool-down")
-                        Text(p.cooldown.joined(separator: " · ")).font(Theme.body(14.5))
-                    }
-                }
+                if !p.cooldown.isEmpty { step("figure.cooldown", p.cooldown, spoken: "Cool-down") }
 
                 harderSection(t)
 
@@ -120,10 +106,11 @@ struct WorkoutView: View {
         .animation(.snappy(duration: 0.3), value: appState.rest != nil)
         .sheet(item: $sheet) { s in actionSheet(s, t) }
         .fullScreenCover(item: Binding(get: { viewer.map { ViewerItem(item: $0) } }, set: { viewer = $0?.item })) { v in
-            mediaViewer(v.item)
+            FormMediaViewer(item: v.item)
         }
-        .photosPicker(isPresented: Binding(get: { pickFor != nil }, set: { if !$0 { pickFor = nil } }),
-                      selection: $pickedItem, matching: .any(of: [.images, .videos]))
+        // (the picker closes before it hands over the pick, so closing it
+        // must not forget which exercise it was for)
+        .photosPicker(isPresented: $picking, selection: $pickedItem, matching: .any(of: [.images, .videos]))
         .onChange(of: pickedItem) { _, item in
             guard let item, let name = pickFor else { return }
             Task { await savePicked(item, for: name) }
@@ -132,6 +119,42 @@ struct WorkoutView: View {
         .onDisappear { restChanged(nil) } // leaving the screen stops the alerts, not the timer
         .alert(mediaError ?? "", isPresented: Binding(get: { mediaError != nil }, set: { if !$0 { mediaError = nil } })) {
             Button("OK", role: .cancel) {}
+        }
+    }
+
+    /// What today is: its name, the muscles it works, how long and how
+    /// recovered you are. The coach's reasoning waits behind the brain.
+    private func overview(_ p: Plan) -> some View {
+        let score = p.recoveryScore ?? 50
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(p.sessionType.uppercased())
+                    .font(Theme.head(40, weight: .bold)).foregroundStyle(Theme.amber).lineLimit(2).minimumScaleFactor(0.6)
+                HStack(spacing: 14) {
+                    IconStat(icon: "heart.fill", value: "\(score)", label: "Recovery", tint: scoreColor(score), color: scoreColor(score), size: 17)
+                    if p.estTimeMin > 0 { IconStat(icon: "clock", value: "\(p.estTimeMin)", label: "Minutes", size: 17) }
+                    if !p.reasoning.isEmpty {
+                        InfoButton(text: p.reasoning, label: "Why this session", icon: "brain.head.profile", color: Theme.amberText)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            BodyPair.works(p.exercises.map(\.name), height: 124)
+        }
+        .padding(.top, 2)
+    }
+
+    private func scoreColor(_ v: Int) -> Color { v >= 70 ? Theme.green : v >= 45 ? Theme.amberText : Theme.red }
+
+    /// Warm-up, cardio, cool-down: a figure doing it and what to do.
+    private func step(_ figure: String, _ lines: [String], spoken: String) -> some View {
+        card {
+            HStack(spacing: 12) {
+                IconWell(icon: figure, tint: Theme.green, size: 40)
+                Text(lines.joined(separator: " · ")).font(Theme.body(14.5)).foregroundStyle(Theme.textBody)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(spoken): \(lines.joined(separator: ", "))")
         }
     }
 
@@ -157,7 +180,7 @@ struct WorkoutView: View {
     private func cancelConfirm(_ t: Session) -> some View {
         let anyLogged = t.log.contains { $0.contains(where: \.isLogged) }
         return HStack(spacing: 10) {
-            Text("Discard this session entirely?\(anyLogged ? " Your logged sets will be lost." : "")")
+            Text(anyLogged ? "Discard it, with the sets you logged?" : "Discard this session?")
                 .font(Theme.body(13.5)).foregroundStyle(Theme.textBody)
             Spacer(minLength: 4)
             Button("Discard") { appState.cancelSession() }
@@ -180,6 +203,8 @@ struct WorkoutView: View {
         var lastPerf: Stats.LastPerformance?
         var suggest: Double?
         var plateTarget: Double?
+        /// every set ticked: its picture turns green
+        var done: Bool
     }
 
     private func exMeta(_ t: Session, _ exI: Int) -> ExMeta {
@@ -189,7 +214,9 @@ struct WorkoutView: View {
         let suggest = mode != "strength" ? nil : Stats.suggestNextWeight(lastPerf, ex.reps)
         let typed = t.log[safe: exI]?.reversed().compactMap { Double($0.weight) }.first { $0 > 0 }
         let plateTarget = mode != "strength" ? nil : (typed ?? suggest ?? leadingNumber(ex.suggestedWeight))
-        return ExMeta(ex: ex, exI: exI, mode: mode, lastPerf: lastPerf, suggest: suggest, plateTarget: plateTarget)
+        let sets = t.log[safe: exI] ?? []
+        return ExMeta(ex: ex, exI: exI, mode: mode, lastPerf: lastPerf, suggest: suggest, plateTarget: plateTarget,
+                      done: !sets.isEmpty && sets.allSatisfy(\.done))
     }
 
     /// parseFloat("24kg") → 24, like JS.
@@ -207,9 +234,14 @@ struct WorkoutView: View {
             if g.count == 2 {
                 let a = exMeta(t, g[0]), b = exMeta(t, g[1])
                 exCard {
-                    Text("Superset \(a.ex.superset)").capsLabel(Theme.green, size: 12).padding(.bottom, 6)
                     exHeader(a, dot: Theme.green, paired: true)
-                    Spacer().frame(height: 12)
+                    HStack(spacing: 8) { // the two are done back to back
+                        Rectangle().fill(Theme.border).frame(height: 1)
+                        Image(systemName: "link").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.green)
+                        Rectangle().fill(Theme.border).frame(height: 1)
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement().accessibilityLabel("Superset \(a.ex.superset)")
                     exHeader(b, dot: Theme.amber, paired: true)
                     let rounds = max(t.log[safe: a.exI]?.count ?? 0, t.log[safe: b.exI]?.count ?? 0)
                     VStack(spacing: 8) {
@@ -254,47 +286,71 @@ struct WorkoutView: View {
         let cue = LocalStore.shared.backup.aiSettings.cueNotes[key]
         let media = mediaVersion >= 0 ? MediaStore.get(key) : nil
         let tryWeight = m.suggest.map { "\(Helpers.fmtKg($0))kg" } ?? (m.mode == "strength" && !ex.suggestedWeight.isEmpty ? ex.suggestedWeight : nil)
-        // one line of prescription, one line of guidance — everything else is in ⋯
-        let prescription = ["\(ex.sets) × \(ex.reps)", ex.rpe.isEmpty ? "" : "RPE \(ex.rpe)", ex.rest.isEmpty ? "" : "\(ex.rest) rest"]
-            .filter { !$0.isEmpty }.joined(separator: " · ")
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) {
-                if let dot { Circle().fill(dot).frame(width: 8, height: 8) }
-                Text(ex.name).font(Theme.head(20, weight: .bold))
-                Spacer()
-                Button { sheet = SheetState(exI: m.exI, mode: .menu) } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.muted)
-                        .frame(width: 32, height: 24)
+        let lastSets = m.lastPerf.map { $0.sets.map(\.formatted).joined(separator: "  ") }
+        let hasTip = lastSets != nil || !ex.notes.isEmpty
+        // the muscles it works (or your own form photo), what to do, and the
+        // weight to try; last time and the coach's note open with the ⓘ
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                if let media, editingCue != m.exI {
+                    Button {
+                        Diagnostics.note("form viewer")
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        viewer = media
+                    } label: { mediaThumb(media) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Form reference for \(ex.name)")
+                } else {
+                    ExercisePicture(name: ex.name, sessionType: m.mode == "check" ? "stretch" : nil, size: 60, done: m.done)
                 }
-                .accessibilityLabel("Options for \(ex.name)")
-            }
-            Text(prescription).font(Theme.meta(13.5)).foregroundStyle(Theme.textBody)
-            if tryWeight != nil || m.lastPerf != nil {
-                HStack(spacing: 8) {
-                    if let tryWeight {
-                        Text("Try \(tryWeight)\(m.suggest != nil && m.lastPerf != nil ? " ↑" : "")")
-                            .font(Theme.meta(13, weight: .semibold)).foregroundStyle(Theme.amber)
-                    }
-                    if let lp = m.lastPerf {
-                        Text("Last \(lp.sets.map(\.formatted).joined(separator: ", "))")
-                            .font(Theme.meta(13)).foregroundStyle(Theme.muted).lineLimit(1)
-                    }
-                    if let target = m.plateTarget {
-                        Spacer(minLength: 0)
-                        Button { platesFor = platesFor == m.exI ? nil : m.exI } label: {
-                            Image(systemName: "scalemass").font(.system(size: 14))
-                                .foregroundStyle(platesFor == m.exI ? Theme.amber : Theme.green)
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        if let dot { Circle().fill(dot).frame(width: 8, height: 8) }
+                        Text(ex.name).font(Theme.head(20, weight: .bold)).lineLimit(2)
+                        Spacer(minLength: 2)
+                        Button { sheet = SheetState(exI: m.exI, mode: .menu) } label: {
+                            Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.muted)
+                                .frame(width: 32, height: 24)
                         }
-                        .accessibilityLabel("Plate breakdown for \(Helpers.fmtKg(target))kg")
+                        .accessibilityLabel("Options for \(ex.name)")
+                    }
+                    Wrap(spacing: 12, lineSpacing: 8) {
+                        Text("\(ex.sets) × \(ex.reps)").font(Theme.head(18, weight: .bold)).foregroundStyle(Theme.text)
+                        if let tryWeight {
+                            HStack(spacing: 3) {
+                                if m.suggest != nil && m.lastPerf != nil { Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)) }
+                                Text(tryWeight).font(Theme.head(16, weight: .bold))
+                            }
+                            .foregroundStyle(Theme.amberText)
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                            .background(Theme.amberBg).clipShape(Capsule())
+                            .accessibilityElement(children: .ignore).accessibilityLabel("Try \(tryWeight)")
+                        }
+                        if !ex.rest.isEmpty, Int(ex.rest.prefix(while: \.isNumber)) != 0 { IconStat(icon: Icon.rest, value: ex.rest, label: "Rest") }
+                        if !ex.rpe.isEmpty { IconStat(icon: Icon.effort, value: ex.rpe, label: "RPE") }
+                        if let target = m.plateTarget {
+                            smallIcon("scalemass", on: platesFor == m.exI, label: "Plate breakdown for \(Helpers.fmtKg(target))kg") {
+                                platesFor = platesFor == m.exI ? nil : m.exI
+                            }
+                        }
+                        if hasTip {
+                            smallIcon("info.circle", on: tips.contains(m.exI), label: "Tip for \(ex.name)") {
+                                if tips.contains(m.exI) { tips.remove(m.exI) } else { tips.insert(m.exI) }
+                            }
+                        }
                     }
                 }
             }
             if platesFor == m.exI, let target = m.plateTarget { plateLine(target) }
-            if !paired && !ex.superset.isEmpty {
-                Text("Superset \(ex.superset)").font(Theme.meta(12.5, weight: .medium)).foregroundStyle(Theme.green)
-            }
-            if !ex.notes.isEmpty {
-                Text(ex.notes).font(Theme.body(13.5)).foregroundStyle(Theme.muted).lineLimit(2)
+            if tips.contains(m.exI) {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let lastSets {
+                        Label(lastSets, systemImage: "clock.arrow.circlepath").font(Theme.meta(13.5)).foregroundStyle(Theme.muted)
+                            .accessibilityLabel("Last time: \(lastSets)")
+                    }
+                    if !ex.notes.isEmpty { Label(ex.notes, systemImage: "brain.head.profile").font(Theme.body(13.5)).foregroundStyle(Theme.textBody) }
+                    if !paired && !ex.superset.isEmpty { Label("Superset \(ex.superset)", systemImage: "link").font(Theme.meta(13)).foregroundStyle(Theme.green) }
+                }
             }
             if editingCue == m.exI {
                 cueEditor(ex.name, hasMedia: media != nil)
@@ -302,11 +358,16 @@ struct WorkoutView: View {
                 Label(cue, systemImage: "pencil").font(Theme.body(13.5)).foregroundStyle(Theme.amber)
                     .onTapGesture { cueDraft = cue; editingCue = m.exI }
             }
-            if let media, editingCue != m.exI {
-                Button { viewer = media } label: { mediaThumb(media) }
-                    .accessibilityLabel("Form reference for \(ex.name)")
-            }
         }
+    }
+
+    private func smallIcon(_ icon: String, on: Bool, label: String, _ action: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy(duration: 0.2)) { action() } } label: {
+            Image(systemName: icon).font(.system(size: 16, weight: .medium)).foregroundStyle(on ? Theme.amber : Theme.muted)
+                .frame(width: 26, height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private func plateLine(_ target: Double) -> some View {
@@ -355,16 +416,17 @@ struct WorkoutView: View {
                 numField(set.reps, last?.reps.nonEmpty ?? "reps", decimal: false) { appState.updateSet(m.exI, setI, reps: $0) }
             }
             if m.mode != "check" {
-                // the effort tag only appears once the set is ticked — no
-                // "rate" on every untouched row (its space stays reserved)
+                // how it felt, as a face (easy · good · grind), once the set is
+                // ticked — its space stays reserved
                 let showEffort = set.done || !set.effort.isEmpty
-                Button(set.effort.isEmpty ? "rate" : set.effort) {
+                Button {
                     let i = Self.efforts.firstIndex(of: set.effort) ?? 0
                     appState.updateSet(m.exI, setI, effort: Self.efforts[(i + 1) % Self.efforts.count])
+                } label: {
+                    Face(mood: set.effort == "easy" ? 1 : set.effort == "grind" ? -1 : 0, size: 28, blank: set.effort.isEmpty)
+                        .frame(width: 44, height: 34).contentShape(Rectangle())
                 }
-                .font(Theme.meta(12.5, weight: .medium))
-                .foregroundStyle(effortColor(set.effort))
-                .frame(minWidth: 44)
+                .buttonStyle(.plain)
                 .opacity(showEffort ? 1 : 0)
                 .disabled(!showEffort)
                 .accessibilityHidden(!showEffort)
@@ -372,15 +434,6 @@ struct WorkoutView: View {
             }
         }
         .opacity(exists ? 1 : 0)
-    }
-
-    private func effortColor(_ e: String) -> Color {
-        switch e {
-        case "easy": return Theme.green
-        case "good": return Theme.amber
-        case "grind": return Theme.red
-        default: return Theme.dim
-        }
     }
 
     private func numField(_ value: String, _ placeholder: String, decimal: Bool = true, set: @escaping (String) -> Void) -> some View {
@@ -406,12 +459,14 @@ struct WorkoutView: View {
                 .coachInput()
             HStack(spacing: 8) {
                 chip("Save", on: true) { saveCue(name) }
-                chip(hasMedia ? "Replace photo" : "Add photo") { pickFor = name }
+                chip(hasMedia ? "Replace photo" : "Add photo") {
+                    Diagnostics.note("photo picker")
+                    pickFor = name; picking = true
+                }
                 if hasMedia { chip("Remove photo") { MediaStore.remove(cueKey(name)); mediaVersion += 1 } }
                 chip("Cancel") { editingCue = nil }
             }
-            Text("Photos stay on this device.")
-                .font(Theme.meta(12)).foregroundStyle(Theme.dim)
+            Label("Stays on this iPhone", systemImage: "lock.fill").font(Theme.meta(12)).foregroundStyle(Theme.dim)
         }
         .padding(.top, 6)
     }
@@ -428,6 +483,7 @@ struct WorkoutView: View {
     private func savePicked(_ item: PhotosPickerItem, for name: String) async {
         defer { pickedItem = nil; pickFor = nil }
         let key = cueKey(name)
+        var saved = false
         if item.supportedContentTypes.contains(where: { $0.conforms(to: .movie) }),
            let movie = try? await item.loadTransferable(type: PickedMovie.self) {
             let size = (try? FileManager.default.attributesOfItem(atPath: movie.url.path)[.size] as? Int) ?? 0
@@ -436,12 +492,13 @@ struct WorkoutView: View {
                 mediaError = "That file is over 60MB — record a shorter clip."
                 return
             }
-            try? MediaStore.put(key, movieAt: movie.url)
+            saved = (try? MediaStore.put(key, movieAt: movie.url)) != nil
             try? FileManager.default.removeItem(at: movie.url)
         } else if let data = try? await item.loadTransferable(type: Data.self),
                   let img = UIImage(data: data), let jpg = img.jpegData(compressionQuality: 0.85) {
-            try? MediaStore.put(key, imageData: jpg)
+            saved = (try? MediaStore.put(key, imageData: jpg)) != nil
         }
+        if !saved { mediaError = "Couldn't open that one — try another." }
         mediaVersion += 1
     }
 
@@ -452,27 +509,13 @@ struct WorkoutView: View {
             } else {
                 Theme.bgPill
             }
-            Text(m.isVideo ? "▶" : "🔍").font(.system(size: 20)).foregroundStyle(.white)
+            if m.isVideo { Image(systemName: "play.fill").font(.system(size: 18)).foregroundStyle(.white).shadow(radius: 3) }
         }
-        .frame(width: 96, height: 72)
+        .frame(width: 60, height: 60)
         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
-        .padding(.top, 6)
     }
 
     private struct ViewerItem: Identifiable { let item: MediaStore.Item; var id: URL { item.url } }
-
-    private func mediaViewer(_ m: MediaStore.Item) -> some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
-            if m.isVideo {
-                VideoPlayer(player: AVPlayer(url: m.url))
-            } else if let img = UIImage(contentsOfFile: m.url.path) {
-                Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            Button("✕") { viewer = nil }
-                .font(Theme.head(22, weight: .bold)).foregroundStyle(.white).padding(20)
-        }
-    }
 
     // MARK: - ⋯ menu (bottom sheet)
 
@@ -482,7 +525,11 @@ struct WorkoutView: View {
         let rows = t.log[safe: s.exI] ?? []
         let canDrop = rows.count > 1 && !(rows.last?.isLogged ?? true)
         VStack(alignment: .leading, spacing: 4) {
-            Text(ex?.name ?? "").font(Theme.head(20, weight: .bold)).padding(.bottom, 8)
+            HStack(spacing: 12) {
+                ExercisePicture(name: ex?.name ?? "", size: 44)
+                Text(ex?.name ?? "").font(Theme.head(20, weight: .bold))
+            }
+            .padding(.bottom, 8)
             switch s.mode {
             case .menu:
                 if let ex, !ex.alt.isEmpty {
@@ -502,10 +549,8 @@ struct WorkoutView: View {
                 }
                 sheetItem("Remove exercise", icon: "trash", color: Theme.red) { sheet = SheetState(exI: s.exI, mode: .remove) }
             case .swap:
-                Text("What did you do instead?")
-                    .font(Theme.body(14)).foregroundStyle(Theme.muted)
                 TextField("", text: Binding(get: { swapDraft }, set: { swapDraft = String($0.prefix(60)) }),
-                          prompt: Text("e.g. Running").foregroundStyle(Theme.dim))
+                          prompt: Text("What did you do instead?").foregroundStyle(Theme.dim))
                     .coachInput()
                     .onSubmit { saveSwap(s.exI) }
                 Button("Swap it in") { saveSwap(s.exI) }
@@ -513,8 +558,9 @@ struct WorkoutView: View {
                     .disabled(swapDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                     .padding(.top, 8)
             case .remove:
-                Text("Skip it today?\(rows.contains(where: \.isLogged) ? " Logged sets will be lost." : "")")
-                    .font(Theme.body(14)).foregroundStyle(Theme.muted)
+                if rows.contains(where: \.isLogged) {
+                    Label("Its logged sets go too.", systemImage: "exclamationmark.triangle").font(Theme.body(14)).foregroundStyle(Theme.muted)
+                }
                 Button("Remove exercise") { sheet = nil; appState.removeExercise(s.exI) }
                     .buttonStyle(BigButtonStyle(danger: true))
                     .padding(.top, 8)
@@ -553,27 +599,30 @@ struct WorkoutView: View {
         if let h = harder {
             card {
                 HStack {
-                    label("Push harder")
+                    Image(systemName: "flame.fill").font(.system(size: 18)).foregroundStyle(Theme.amber).accessibilityLabel("Push harder")
                     Spacer()
                     IconButton(icon: "xmark", label: "Close") { harder = nil }.frame(height: 24)
                 }
                 if let c = h.caution { Text(c).font(Theme.body(13.5)).foregroundStyle(Theme.amber) }
-                if h.loading { Text("Picking upgrades…").font(Theme.body(14)).foregroundStyle(Theme.muted) }
+                if h.loading { ProgressView().tint(Theme.amber).frame(maxWidth: .infinity).accessibilityLabel("Picking upgrades") }
                 if let e = h.error { Text(e).font(Theme.body(14)).foregroundStyle(Theme.amber) }
                 ForEach(Array(h.options.enumerated()), id: \.offset) { i, o in
                     let applied = h.applied.contains(i)
-                    HStack(alignment: .top) {
+                    HStack(alignment: .top, spacing: 10) {
+                        ExercisePicture(name: o.exercise?.name ?? o.target, size: 40)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(harderLabel(o)).font(Theme.body(14.5))
                             if !o.why.isEmpty { Text(o.why).font(Theme.meta(12)).foregroundStyle(Theme.muted) }
                         }
                         Spacer()
-                        Button(applied ? "✓ In" : "Apply") {
+                        Button {
                             if appState.applyHarder(o) { harder?.applied.insert(i) }
+                        } label: {
+                            Image(systemName: applied ? "checkmark.circle.fill" : "plus.circle").font(.system(size: 24))
+                                .foregroundStyle(applied ? Theme.muted : Theme.green).frame(width: 40, height: 36)
                         }
-                        .font(Theme.head(14, weight: .bold))
-                        .foregroundStyle(applied ? Theme.muted : Theme.green)
                         .disabled(applied)
+                        .accessibilityLabel(applied ? "Added" : "Add it")
                     }
                     .padding(.top, 6)
                 }
@@ -582,8 +631,9 @@ struct WorkoutView: View {
                 }
             }
         } else {
-            Button("Make it harder") { Task { await openHarder(t) } }
-                .font(Theme.head(15, weight: .semibold))
+            Button { Task { await openHarder(t) } } label: { Label("Harder", systemImage: "flame.fill") }
+                .accessibilityLabel("Make it harder")
+                .font(Theme.head(16, weight: .semibold))
                 .foregroundStyle(Theme.amber)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
@@ -733,10 +783,6 @@ struct WorkoutView: View {
         card(content)
     }
 
-    private func label(_ s: String) -> some View {
-        CardLabel(text: s)
-    }
-
     private func chip(_ title: String, on: Bool = false, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .font(Theme.body(13, weight: on ? .semibold : .regular))
@@ -749,4 +795,32 @@ struct WorkoutView: View {
 
 private extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+/// The form photo or clip, full screen. A view of its own so the player is
+/// made once — the workout underneath redraws (rest timer, Watch) and would
+/// otherwise restart the clip.
+private struct FormMediaViewer: View {
+    @Environment(\.dismiss) private var dismiss
+    let item: MediaStore.Item
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            if item.isVideo {
+                VideoPlayer(player: player)
+            } else if let img = UIImage(contentsOfFile: item.url.path) {
+                Image(uiImage: img).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(width: 44, height: 44)
+            }
+            .glassEffect(.regular.interactive(), in: .circle)
+            .padding(16)
+            .accessibilityLabel("Close photo")
+        }
+        .onAppear { if item.isVideo { player = AVPlayer(url: item.url) } }
+        .onDisappear { player?.pause() }
+    }
 }

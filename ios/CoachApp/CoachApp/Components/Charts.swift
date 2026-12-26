@@ -43,7 +43,7 @@ struct LineChartView: View {
         .chartXSelection(value: $selected)
         .chartXAxis {
             AxisMarks(values: axisLabels) { v in
-                AxisValueLabel { Text((v.as(String.self) ?? "").split(separator: "|").last.map(String.init) ?? "").font(Theme.meta(10)).foregroundStyle(Theme.muted) }
+                AxisValueLabel(anchor: v.index == 0 ? .topLeading : v.index == v.count - 1 ? .topTrailing : .top) { Text((v.as(String.self) ?? "").split(separator: "|").last.map(String.init) ?? "").font(Theme.meta(10)).fixedSize().foregroundStyle(Theme.muted) }
             }
         }
         .chartYAxis {
@@ -118,7 +118,7 @@ struct TrainingHeatmapView: View {
         let thisMonday = cal.date(from: cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: today)) ?? today
         let start = cal.date(byAdding: .day, value: -7 * (weeks - 1), to: thisMonday) ?? today
         let maxVol = max(days.values.max() ?? 1, 1)
-        let f: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current; return f }()
+        let f = Helpers.isoDay
         let gap: CGFloat = weeks > 26 ? 2 : 4
         GeometryReader { geo in
             let cell = (geo.size.width - gap * CGFloat(weeks - 1)) / CGFloat(weeks)

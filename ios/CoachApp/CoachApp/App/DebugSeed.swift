@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import UIKit
 
 /// Simulator-only seeding for screenshot/UI verification without a real
 /// Google sign-in. Runs fully offline (Cloud.offline — nothing reaches
@@ -90,6 +91,18 @@ enum DebugSeed {
                 log: today.exercises.map { Array(repeating: SetLog(), count: $0.sets) }
             )
             Cloud.shared.setState("today", try? JSONValue.encoding(t))
+        }
+        // `COACH_DEBUG_PHOTO=1`: a form photo on the first exercise
+        if ProcessInfo.processInfo.environment["COACH_DEBUG_PHOTO"] == "1" {
+            let img = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 800)).image { c in
+                UIColor.darkGray.setFill(); c.fill(CGRect(x: 0, y: 0, width: 600, height: 800))
+                UIColor.orange.setFill(); c.cgContext.fillEllipse(in: CGRect(x: 150, y: 250, width: 300, height: 300))
+            }
+            if let jpg = img.jpegData(compressionQuality: 0.8) { try? MediaStore.put("flat dumbbell press", imageData: jpg) }
+        }
+        // `COACH_DEBUG_CLIP=/path/on/the/mac.mov`: a form clip instead (Simulator only)
+        if let clip = ProcessInfo.processInfo.environment["COACH_DEBUG_CLIP"], !clip.isEmpty {
+            try? MediaStore.put("flat dumbbell press", movieAt: URL(fileURLWithPath: clip))
         }
         // today's Watch row → check-in shows "Watch data loaded" with details open
         LocalStore.shared.mergeHealth(HealthRow(date: Helpers.todayStr(), hrv: 52, rhr: 57, raw: "Sleep 7h10m · HRV 52 · RHR 57 · Steps 8400"))

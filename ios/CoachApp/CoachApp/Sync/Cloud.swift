@@ -300,7 +300,10 @@ final class Cloud {
             watchCollection(path("deletedIds"), "deletedIds", pending) { changes in
                 LocalStore.shared.applyRemoteDeletedIds(changes)
             }
-            watchCollection(path("state"), "state", pending) { [weak self] changes in
+            // setState already put our own writes in `state`; their echo can
+            // arrive after a newer one and undo it (typing "62.5" → "62").
+            // aiSettings isn't kept in `state`, so its echo still counts.
+            watchCollection(path("state"), "state", pending, ownWritesApplied: { $0 != "aiSettings" }) { [weak self] changes in
                 for (id, value) in changes {
                     if id == "aiSettings" {
                         LocalStore.shared.applyRemoteAISettings(value)
@@ -347,11 +350,18 @@ final class Cloud {
     }
 
     /// Delivers (documentId, decoded value or nil when removed) per change.
-    private func watchCollection(_ p: String, _ label: String, _ pending: PendingCount, apply: @escaping ([(String, JSONValue?)]) -> Void) {
+    /// `ownWritesApplied`: documents whose local writes the app has already
+    /// applied itself — after the first snapshot their echo is left out.
+    private func watchCollection(_ p: String, _ label: String, _ pending: PendingCount, ownWritesApplied: @escaping (String) -> Bool = { _ in false },
+                                 apply: @escaping ([(String, JSONValue?)]) -> Void) {
         var first = true
         listeners.append(db.collection(p).addSnapshotListener { [weak self] snap, err in
             if let snap {
-                apply(snap.documentChanges.map { ch in
+                let changes = snap.documentChanges.filter { ch in
+                    first || ch.type == .removed || !(ch.document.metadata.hasPendingWrites && ownWritesApplied(ch.document.documentID))
+                }
+                if changes.isEmpty && !first { return }
+                apply(changes.map { ch in
                     (ch.document.documentID, ch.type == .removed ? nil : FirestoreCodec.decode(ch.document.data()))
                 })
             } else if let err {
@@ -438,11 +448,12 @@ final class Cloud {
     /// Account state other than aiSettings; nil deletes the key.
     func stateValue(_ key: String) -> JSONValue? { state[key] }
 
-    func setState(_ key: String, _ value: JSONValue?) {
+    /// `notify: false` when the caller has already updated what it shows.
+    func setState(_ key: String, _ value: JSONValue?, notify: Bool = true) {
         if offline || account == nil { state[key] = value; return }
         let ref = db.document(path("state", FirestoreCodec.docId(key)))
         state[key] = value
-        onChange?("state")
+        if notify { onChange?("state") }
         guard let value else { ref.delete(completion: logged("state \(key)")); return }
         let data: [String: Any] = [
             "value": FirestoreCodec.encode(value),

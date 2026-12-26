@@ -1,14 +1,17 @@
 import SwiftUI
 import UIKit
 
-/// Ports src/screens/CheckIn.jsx — the 60-second pre-session check-in.
-/// Pre-set for a normal day (AppState.buildDefaultCheckin); submitting
-/// hands AppState.ci to the AI via generateWorkout.
+/// Ports src/screens/CheckIn.jsx — the pre-session check-in, asked in
+/// pictures: a body for what you'll train, faces for how you feel, a body
+/// to tap where it's sore. Pre-set for a normal day
+/// (AppState.buildDefaultCheckin); submitting hands AppState.ci to the AI
+/// via generateWorkout.
 struct CheckInView: View {
     @Environment(AppState.self) private var appState
     // auto-open the extras when the Watch inbox pre-filled health data
     @State private var showMore = false
     @State private var autoFilled = false
+    @State private var typingHealth = false
 
     private var ci: Binding<Checkin> {
         Binding(get: { appState.ci }, set: { appState.ci = $0 })
@@ -19,193 +22,249 @@ struct CheckInView: View {
     }
 
     var body: some View {
+        let all = Workouts.list()
+        let sessions = all.filter { !$0.isAddOn }
+        let picked = sessions.first { $0.id == appState.ci.templateId }
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                savedWorkoutPicker
-
-                QLabel(text: "Energy", value: "\(appState.ci.energy)/10")
-                Slider(
-                    value: Binding(get: { Double(appState.ci.energy) }, set: { appState.ci.energy = Int($0) }),
-                    in: 1...10, step: 1
-                )
-                .tint(Theme.amber)
-
-                QLabel(text: "Sleep")
-                SegGroup(options: [("Great", "Great"), ("OK", "OK"), ("Poor", "Poor")], value: ci.sleep)
-
-                QLabel(text: "Soreness")
-                SegGroup(options: [("None", "None"), ("Light", "Light"), ("Very sore", "Very sore")], value: ci.soreness)
-                if appState.ci.soreness != "None" {
-                    TextField("", text: ci.soreAreas, prompt: prompt("Where?"))
-                        .coachInput()
-                        .padding(.top, 10)
-                }
-
-                QLabel(text: "Gym time")
-                SegGroup(options: [("30", "30m"), ("45", "45m"), ("60", "60m"), ("75", "75m+")], value: ci.timeAvail)
-
+            VStack(alignment: .leading, spacing: 14) {
+                if !sessions.isEmpty { workoutStrip(sessions, all) }
+                ForEach(all.filter(\.isAddOn)) { addOnRow($0) }
+                feel
                 moreToggle
-                if showMore { moreDetails }
+                if showMore { moreDetails(picked) }
 
                 ReadinessBar(value: Helpers.quickReadiness(appState.ci), label: "Readiness")
-                    .padding(.top, 24)
+                    .padding(.horizontal, 4).padding(.top, 6)
 
-                if !appState.error.isEmpty {
-                    ErrorBox(text: appState.error).padding(.top, 14)
-                }
+                if !appState.error.isEmpty { ErrorBox(text: appState.error) }
 
-                Button(pickedWorkout.map { "Start \($0.name)" } ?? "Build session") {
+                Button(picked.map { "Start \($0.name)" } ?? "Build session") {
                     Task { await appState.generateWorkout(appState.ci) }
                 }
                 .buttonStyle(BigButtonStyle())
-                .padding(.top, 18)
             }
             .padding(16)
         }
         .scrollDismissesKeyboard(.interactively)
         .coachScreen()
         .pushedTitle("Check-in")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { appState.openWorkouts(from: .checkIn) } label: { Image(systemName: "square.grid.2x2") }
+                    .accessibilityLabel("My workouts")
+            }
+        }
         .onAppear {
             autoFilled = !(appState.ci.health ?? "").isEmpty
             showMore = autoFilled
         }
     }
 
-    // MARK: Sections
-
-    private var moreToggle: some View {
-        VStack(spacing: 0) {
-            Rectangle().fill(Theme.border).frame(height: 1)
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) { showMore.toggle() }
-            } label: {
-                HStack {
-                    Text(showMore ? "Fewer details" : "More details")
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .rotationEffect(.degrees(showMore ? 180 : 0))
-                }
-                .capsLabel()
-                .padding(.vertical, 13)
-                .padding(.horizontal, 2)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.top, 22)
-    }
-
-    @ViewBuilder
-    private var moreDetails: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Pill(
-                on: appState.ci.backTight, warn: true,
-                text: appState.ci.backTight ? "✓ Lower back tight" : "Lower back tight?"
-            ) { appState.ci.backTight.toggle() }
-
-            if let gap = appState.muscleGap {
-                Pill(
-                    on: !appState.ci.prioritizeMuscle.isEmpty,
-                    text: appState.ci.prioritizeMuscle.isEmpty
-                        ? "Prioritize \(gap.group.lowercased())? \(gap.lastDaysAgo) days since last trained"
-                        : "✓ Prioritizing \(gap.group.lowercased())"
-                ) {
-                    appState.ci.prioritizeMuscle = appState.ci.prioritizeMuscle.isEmpty ? gap.group : ""
-                }
-                .padding(.top, 10)
-            }
-
-            if pickedWorkout == nil { // a saved workout sets its own focus
-                QLabel(text: "Focus").padding(.top, -4)
-                SegGroup(
-                    options: [
-                        ("", "Coach's call"), ("lift", "Lift"), ("cardio", "Cardio"),
-                        ("core", "Core"), ("stretch", "Stretch"), ("surprise", "🎲 Surprise me"),
-                    ],
-                    value: ci.wish,
-                    columns: 3
-                )
-            }
-
-            QLabel(text: "Health data").padding(.top, -4)
-            HStack {
-                if autoFilled, !(appState.ci.health ?? "").isEmpty {
-                    Label("Loaded from Watch", systemImage: "applewatch")
-                        .font(Theme.body(13)).foregroundStyle(Theme.green)
-                }
-                Spacer()
-                Chip(title: "Paste", action: pasteHealth)
-            }
-            .padding(.bottom, 8)
-            ZStack(alignment: .topLeading) {
-                TextEditor(text: health)
-                    .font(Theme.body(14.5))
-                    .scrollContentBackground(.hidden)
-                    .foregroundStyle(Theme.text)
-                    .frame(minHeight: 72)
-                    .padding(8)
-                if (appState.ci.health ?? "").isEmpty {
-                    Text("Sleep, HRV, resting HR…")
-                        .font(Theme.body(14.5))
-                        .foregroundStyle(Theme.dim)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 16)
-                        .allowsHitTesting(false)
-                }
-            }
-            .background(Theme.bgInput)
-            .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.borderDim))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-
-            QLabel(text: "Body weight").padding(.top, -4)
-            TextField("", text: ci.bodyKg, prompt: prompt("kg"))
-                .keyboardType(.decimalPad)
-                .onChange(of: appState.ci.bodyKg) { _, v in
-                    let clean = String(v.filter { $0.isNumber || $0 == "." }.prefix(6))
-                    if clean != v { appState.ci.bodyKg = clean }
-                }
-                .coachInput()
-
-            TextField("", text: ci.notes, prompt: prompt("Anything else?"))
-                .coachInput()
-                .padding(.top, 10)
-        }
-        .padding(.top, 4)
-    }
-
-    // MARK: Saved workouts
-
-    private var pickedWorkout: SavedWorkout? {
-        Workouts.list().first { !$0.isAddOn && $0.id == appState.ci.templateId }
-    }
+    // MARK: What you'll train
 
     /// Today's workout: the coach plans it, or one of the saved ones
-    /// (today's scheduled one pre-picked), plus today's add-ons.
-    @ViewBuilder private var savedWorkoutPicker: some View {
-        let all = Workouts.list()
-        let sessions = all.filter { !$0.isAddOn }
-        let addOns = all.filter(\.isAddOn)
-        let scheduled = Workouts.scheduledFor(Helpers.todayStr(), all).sessions.map(\.id)
-        HStack(alignment: .firstTextBaseline) {
-            Text("Today's workout").capsLabel()
-            Spacer()
-            Chip(title: all.isEmpty ? "+ Add your own" : "My workouts") { appState.openWorkouts(from: .checkIn) }
-        }
-        .padding(.bottom, 8)
-        let options = [("", "Coach plans it")] + sessions.map { ($0.id, $0.name + (scheduled.contains($0.id) ? " · today" : "")) }
-        SegGroup(options: options, value: ci.templateId, columns: min(options.count, 2))
-        if let w = pickedWorkout {
-            Text((w.source == "trainer" ? "\(w.trainer.isEmpty ? "Trainer" : w.trainer)'s workout · " : "")
-                 + (w.adapt ? "The coach adapts it to how you feel today." : "Kept exactly as written — the coach fills in weights and flags recovery."))
-                .font(Theme.meta(13)).foregroundStyle(Theme.muted).padding(.top, 8)
-        }
-        ForEach(addOns) { a in
-            let on = appState.ci.addOnIds.contains(a.id)
-            Pill(on: on, text: "\(on ? "✓" : "+") \(a.name) · \(Workouts.daysLabel(a).isEmpty ? "add-on" : Workouts.daysLabel(a))") {
-                if on { appState.ci.addOnIds.removeAll { $0 == a.id } } else { appState.ci.addOnIds.append(a.id) }
+    /// (today's scheduled one pre-picked and marked with a calendar).
+    private func workoutStrip(_ sessions: [SavedWorkout], _ all: [SavedWorkout]) -> some View {
+        let scheduled = Set(Workouts.scheduledFor(Helpers.todayStr(), all).sessions.map(\.id))
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                workoutTile("", "Coach", spoken: "Coach plans it") {
+                    Image(systemName: "brain.head.profile").font(.system(size: 42, weight: .light)).foregroundStyle(Theme.amberText)
+                }
+                // today's first, so it's never off the edge
+                ForEach(sessions.filter { scheduled.contains($0.id) } + sessions.filter { !scheduled.contains($0.id) }) { w in
+                    workoutTile(w.id, w.name, today: scheduled.contains(w.id), spoken: w.name + (scheduled.contains(w.id) ? ", today" : "")) {
+                        BodyPair.works(w.exercises.map(\.name), height: 88)
+                    }
+                }
             }
-            .padding(.top, 8)
         }
+        .scrollClipDisabled()
+    }
+
+    private func workoutTile(_ id: String, _ name: String, today: Bool = false, spoken: String, @ViewBuilder _ picture: () -> some View) -> some View {
+        let on = appState.ci.templateId == id
+        return Button { appState.ci.templateId = id } label: {
+            VStack(spacing: 10) {
+                picture().frame(height: 88)
+                Text(name).font(Theme.body(14, weight: on ? .bold : .medium)).lineLimit(1).foregroundStyle(on ? Theme.amberText : Theme.textBody)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 12)
+            .frame(width: 112)
+            .background(on ? Theme.amberBg : Theme.bgCard)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(on ? Theme.amber : Theme.border))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+            .overlay(alignment: .topTrailing) {
+                if today { Image(systemName: "calendar").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.amberText).padding(8) }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func addOnRow(_ a: SavedWorkout) -> some View {
+        let on = appState.ci.addOnIds.contains(a.id)
+        return Button {
+            if on { appState.ci.addOnIds.removeAll { $0 == a.id } } else { appState.ci.addOnIds.append(a.id) }
+        } label: {
+            HStack(spacing: 12) {
+                ExercisePicture(name: a.exercises.first?.name ?? a.name, size: 38)
+                Text(a.name).font(Theme.body(15, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+                Spacer(minLength: 4)
+                Image(systemName: on ? "checkmark.circle.fill" : "plus.circle").font(.system(size: 22))
+                    .foregroundStyle(on ? Theme.amber : Theme.muted)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(on ? Theme.amberBg : Theme.bgCard)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(on ? Theme.amber : Theme.border))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add-on: \(a.name)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    // MARK: How you feel
+
+    private var feel: some View {
+        let e = appState.ci.energy
+        let tint = Face.color(e >= 7 ? 1 : e >= 4 ? 0 : -1)
+        return CoachCard(padding: 12) {
+            AskRow(icon: "battery.\(e >= 9 ? 100 : e >= 7 ? 75 : e >= 5 ? 50 : e >= 3 ? 25 : 0)percent", title: "Energy", tint: tint) {
+                Slider(value: Binding(get: { Double(appState.ci.energy) }, set: { appState.ci.energy = Int($0) }), in: 1...10, step: 1)
+                    .tint(tint)
+                    .accessibilityLabel("Energy").accessibilityValue("\(e) of 10")
+                Text("\(e)").font(Theme.head(26, weight: .bold)).foregroundStyle(tint).monospacedDigit()
+                    .frame(width: 30, alignment: .trailing).accessibilityHidden(true)
+            }
+            AskRow(icon: "moon.zzz.fill", title: "Sleep") {
+                FaceChoice(options: [("Great", 1), ("OK", 0), ("Poor", -1)], value: ci.sleep)
+            }
+            AskRow(icon: "figure.arms.open", title: "Soreness") {
+                FaceChoice(options: [("None", 1), ("Light", 0), ("Very sore", -1)], value: ci.soreness)
+            }
+            if appState.ci.soreness != "None" {
+                BodyPicker(text: ci.soreAreas).padding(.vertical, 6)
+            }
+            AskRow(icon: "clock", title: "Minutes") {
+                SegGroup(options: [("30", "30"), ("45", "45"), ("60", "60"), ("75", "75+")], value: ci.timeAvail)
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: appState.ci.soreness == "None")
+    }
+
+    // MARK: More
+
+    private var moreToggle: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.2)) { showMore.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Text(showMore ? "Less" : "More").capsLabel()
+                Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted)
+                    .rotationEffect(.degrees(showMore ? 180 : 0))
+            }
+            .frame(maxWidth: .infinity).frame(height: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(showMore ? "Fewer details" : "More details")
+    }
+
+    private static let focuses: [(value: String, label: String, icon: String)] = [
+        ("", "Coach's call", "brain.head.profile"), ("lift", "Lift", "dumbbell.fill"), ("cardio", "Cardio", "figure.run"),
+        ("core", "Core", "figure.core.training"), ("stretch", "Stretch", "figure.flexibility"), ("surprise", "Surprise me", "dice.fill"),
+    ]
+
+    private func moreDetails(_ picked: SavedWorkout?) -> some View {
+        CoachCard(padding: 12) {
+            HStack(spacing: 8) {
+                let tight = appState.ci.backTight
+                bodyToggle("Tight back", on: tight, color: Theme.red, side: .back, spots: [.lowerBack],
+                           spoken: tight ? "✓ Lower back tight" : "Lower back tight?") { appState.ci.backTight.toggle() }
+                if let gap = appState.muscleGap {
+                    let on = !appState.ci.prioritizeMuscle.isEmpty
+                    bodyToggle("\(gap.lastDaysAgo) days", on: on, color: Theme.amber, side: gap.group == "Back" ? .back : .front, spots: MuscleMap.ofGroup(gap.group),
+                               spoken: on ? "✓ Prioritizing \(gap.group.lowercased())" : "Prioritize \(gap.group.lowercased())? \(gap.lastDaysAgo) days since last trained") {
+                        appState.ci.prioritizeMuscle = on ? "" : gap.group
+                    }
+                }
+            }
+            if picked == nil { // a saved workout sets its own focus
+                AskRow(icon: "scope", title: "Focus") {
+                    VStack(spacing: 5) {
+                        IconChoice(options: Self.focuses, value: ci.wish)
+                        Text(Self.focuses.first { $0.value == appState.ci.wish }?.label ?? "").font(Theme.body(12.5, weight: .medium)).foregroundStyle(Theme.amberText)
+                    }
+                }
+            }
+            healthRow
+            AskRow(icon: "scalemass.fill", title: "Weight") {
+                TextField("", text: ci.bodyKg, prompt: prompt("kg"))
+                    .keyboardType(.decimalPad)
+                    .onChange(of: appState.ci.bodyKg) { _, v in
+                        let clean = String(v.filter { $0.isNumber || $0 == "." }.prefix(6))
+                        if clean != v { appState.ci.bodyKg = clean }
+                    }
+                    .coachInput()
+                    .accessibilityLabel("Body weight, kg")
+            }
+            AskRow(icon: "text.bubble.fill", title: "Note") {
+                TextField("", text: ci.notes, prompt: prompt("Anything else?")).coachInput()
+            }
+        }
+    }
+
+    /// A yes/no shown on the body: the spot it's about, lit when it's on.
+    private func bodyToggle(_ title: String, on: Bool, color: Color, side: BodyFigure.Side, spots: Set<BodySpot>, spoken: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                BodyFigure(side: side, lit: BodyFigure.colors(on ? spots : [], helps: on ? [] : spots, color), crop: CGRect(x: 9, y: 1, width: 82, height: 118))
+                    .frame(height: 62)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(Theme.body(14, weight: .medium)).foregroundStyle(on ? color : Theme.textBody).lineLimit(1).minimumScaleFactor(0.8)
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 18)).foregroundStyle(on ? color : Theme.dim)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity)
+            .background(on ? color.opacity(0.12) : Theme.bgPill)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSm).stroke(on ? color : .clear))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Today's Watch numbers as icons; the pencil opens the raw text.
+    private var healthRow: some View {
+        let text = appState.ci.health ?? ""
+        let fromWatch = autoFilled && !text.isEmpty
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
+                VStack(spacing: 5) {
+                    Image(systemName: fromWatch ? "applewatch.radiowaves.left.and.right" : "applewatch").font(.system(size: 21, weight: .medium))
+                        .foregroundStyle(fromWatch ? Theme.green : Theme.muted).frame(height: 26)
+                    Text("Health").capsLabel(Theme.muted, size: 10)
+                }
+                .frame(width: 60)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(fromWatch ? "Loaded from Watch" : "Health data")
+                .accessibilityAddTraits(.isStaticText)
+                HealthChips(text: text).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 0) {
+                    IconButton(icon: "doc.on.clipboard", label: "Paste health data", action: pasteHealth)
+                    IconButton(icon: "pencil", label: "Edit health data", color: typingHealth ? Theme.amberText : Theme.muted) { typingHealth.toggle() }
+                }
+            }
+            if typingHealth {
+                TextField("", text: health, prompt: prompt("Sleep, HRV, resting HR…"), axis: .vertical).lineLimit(3...8).coachInput()
+            }
+        }
+        .padding(.vertical, 6)
     }
 
     // MARK: Helpers

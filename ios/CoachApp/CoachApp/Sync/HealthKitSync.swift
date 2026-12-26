@@ -181,7 +181,11 @@ final class HealthKitSync {
             store.execute(HKSampleQuery(sampleType: type, predicate: pred, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
                 cont.resume(returning: (samples as? [HKCategorySample] ?? [])
                     .filter { asleep.contains($0.value) }
-                    .map { DateInterval(start: max($0.startDate, start), end: min($0.endDate, end)) })
+                    .compactMap { s in
+                        // (DateInterval stops the app if the end is before the start)
+                        let from = max(s.startDate, start), to = min(s.endDate, end)
+                        return from < to ? DateInterval(start: from, end: to) : nil
+                    })
             })
         }
         let hours = Self.mergedDuration(intervals) / 3600
@@ -204,9 +208,6 @@ final class HealthKitSync {
     }
 
     private static func iso(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        f.timeZone = .current
-        return f.string(from: d)
+        Helpers.isoDay.string(from: d)
     }
 }

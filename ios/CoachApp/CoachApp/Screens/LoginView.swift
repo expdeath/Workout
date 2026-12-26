@@ -20,11 +20,8 @@ struct LoginView: View {
                 .foregroundStyle(Theme.amber)
                 .padding(.leading, 14) // balances the trailing tracking so the wordmark reads centered
 
-            Text("Your AI training coach.")
-                .font(Theme.body(15))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.muted)
-                .padding(.horizontal, 24)
+            BodyPair(lit: BodyFigure.colors([.chest, .shoulders, .rearDelts, .lats, .quads, .hamstrings], helps: [.abs, .traps, .glutes, .calves]), height: 240)
+                .padding(.vertical, 12)
 
             if !appState.loginError.isEmpty {
                 Text(appState.loginError)
@@ -65,7 +62,7 @@ struct LoginView: View {
                 .padding(.horizontal, 24)
             }
 
-            Text("Any Google account works — new here? Your account is created on first sign-in.")
+            Text("New here? Signing in creates your account.")
                 .font(Theme.body(13))
                 .foregroundStyle(Theme.dim)
                 .multilineTextAlignment(.center)

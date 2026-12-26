@@ -31,6 +31,14 @@ struct Session: RawPreserving, Equatable, Identifiable {
     /// The JSON this session was decoded from — see RawPreserving.swift.
     var source: RawSource? = nil
 
+    /// Today's session — or one still going that started before midnight,
+    /// so a late workout doesn't vanish when the date changes.
+    func isCurrent(now: Date = Date()) -> Bool {
+        if date == Helpers.isoDay.string(from: now) { return true }
+        let hours = (now.timeIntervalSince1970 * 1000 - startedAt) / 3_600_000
+        return !finished && startedAt > 0 && hours >= 0 && hours < 12
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, date, startedAt, checkin, plan, log, finished, fin, durationMin, prs, debrief, updatedAt, deleted, backfilled
     }

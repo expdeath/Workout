@@ -6,6 +6,9 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppState.self) private var appState
     @State private var quickCardioKind: String? = nil
+    /// the recovery note: nil = open by itself when it says to go easier
+    @State private var noteOpen: Bool? = nil
+    @State private var openReviews: Set<String> = []
     /// the readiness notice was dismissed on this day (yyyy-MM-dd)
     /// Dismissing today's recovery notice is account state (`noticeDismissed`,
     /// shared with the web app), so every device hides it.
@@ -39,21 +42,23 @@ struct HomeView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                hero(readiness)
-                HStack(spacing: 10) {
-                    StatBlock(value: "\(week.thisWeek)", label: "This week")
-                    StatBlock(value: "\(week.streak)", label: "Streak (wks)", color: Theme.amberText)
-                    StatBlock(value: kcal >= 10000 ? "\(kcal / 1000)k" : "\(kcal)", label: "Active kcal")
+                VStack(spacing: 8) {
+                    glance(readiness, sessions: week.thisWeek, target: target, streak: week.streak, kcal: kcal)
+                    if let r = readiness, isNoteOpen(r) { note(r) }
                 }
-                startButton
-                quickLaunch
-                focus(target: target)
-                if let r = readiness, noticeDismissed != Helpers.todayStr() { notice(r) }
-                if showMonthly, let r = appState.monthlyReport { monthlyCard(r) }
-                if showReview, let r = appState.weeklyReview { weeklyCard(r) }
+                HStack(spacing: 10) {
+                    startButton
+                    if !inProgress {
+                        RoundIconButton(icon: "forward.fill", label: "Quick start, skipping the check-in", size: 56) { quickStart() }
+                    }
+                }
+                activities
+                focus
+                if showMonthly, let r = appState.monthlyReport { review("Monthly report", icon: "calendar", count: r.sum.count, text: r.text) }
+                if showReview, let r = appState.weeklyReview { review("Weekly review", icon: "text.magnifyingglass", count: r.count, text: r.text) }
                 // sync status lives in Settings; Today only speaks up when it fails
                 if let sync = appState.syncInfo, sync.state == "error" {
-                    Text("Sync error — \(sync.message ?? "")").font(Theme.meta(12.5)).foregroundStyle(Theme.red)
+                    Label("Sync error — \(sync.message ?? "")", systemImage: "exclamationmark.icloud").font(Theme.meta(12.5)).foregroundStyle(Theme.red)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
@@ -68,31 +73,52 @@ struct HomeView: View {
         .onAppear { appState.maybeSyncOnForeground() }
     }
 
-    // MARK: Sections
+    // MARK: At a glance
 
-    private func hero(_ r: Dashboard.Readiness?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(Date().formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
-                .capsLabel()
-            HStack(alignment: .center, spacing: 10) {
-                Text(heroTitle)
-                    .font(Theme.head(36, weight: .bold)).textCase(.uppercase).tracking(0.6)
-                    .foregroundStyle(Theme.text).lineLimit(2).minimumScaleFactor(0.7)
-                Spacer(minLength: 4)
-                if doneToday {
-                    StatusPill(text: "Done", color: Theme.green)
-                } else if let r {
-                    StatusPill(text: r.label, color: tone(r.tone))
+    /// How you are and how the week is going, as pictures. The face opens
+    /// the reason behind it.
+    private func glance(_ r: Dashboard.Readiness?, sessions: Int, target: Int, streak: Int, kcal: Int) -> some View {
+        HStack(spacing: 8) {
+            if let r {
+                Button { withAnimation(.snappy(duration: 0.25)) { setNote(r, open: !isNoteOpen(r)) } } label: {
+                    glanceTile(r.label, "Recovery", color: tone(r.tone)) { Face(mood: mood(r.tone), size: 40) }
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows why")
+            }
+            glanceTile("\(sessions)/\(target)", "Sessions this week", color: sessions >= target ? Theme.green : Theme.text) {
+                Ring(fraction: Double(sessions) / Double(max(target, 1)), color: sessions >= target ? Theme.green : Theme.amber, size: 42) {
+                    Image(systemName: "dumbbell.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(sessions >= target ? Theme.green : Theme.amberText)
+                }
+            }
+            glanceTile("\(streak) wk", "Streak", color: Theme.text) {
+                Image(systemName: "flame.fill").font(.system(size: 28)).foregroundStyle(streak > 0 ? Theme.amber : Theme.dim)
+            }
+            glanceTile(kcal >= 10000 ? "\(kcal / 1000)k cal" : "\(kcal) cal", "Active calories this week", color: Theme.text) {
+                Image(systemName: "bolt.heart.fill").font(.system(size: 26)).foregroundStyle(kcal > 0 ? Theme.green : Theme.dim)
             }
         }
     }
 
-    private var heroTitle: String {
-        let name = appState.firstName
-        if doneToday { return name.map { "Nice work, \($0)." } ?? "Session done." }
-        if inProgress { return "\(appState.todayPlan?.plan.sessionType ?? "Session") in progress" }
-        return name.map { "Ready, \($0)?" } ?? "Ready?"
+    private func glanceTile(_ value: String, _ label: String, color: Color, @ViewBuilder _ picture: () -> some View) -> some View {
+        VStack(spacing: 6) {
+            picture().frame(height: 42)
+            Text(value).font(Theme.head(17, weight: .bold)).tracking(0.4).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 12).padding(.horizontal, 4)
+        .background(Theme.bgCard)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(value)")
+    }
+
+    private func mood(_ t: Dashboard.Tone) -> Double {
+        switch t {
+        case .good: return 1
+        case .ok: return 0
+        case .low: return -1
+        }
     }
 
     private func tone(_ t: Dashboard.Tone) -> Color {
@@ -102,6 +128,8 @@ struct HomeView: View {
         case .low: return Theme.red
         }
     }
+
+    // MARK: Start
 
     private var startButton: some View {
         Button {
@@ -119,50 +147,44 @@ struct HomeView: View {
             }
         } label: {
             Text(inProgress ? "Resume \(appState.todayPlan?.plan.sessionType ?? "")" : (doneToday ? "Plan another session" : "Start workout"))
+                .lineLimit(1).minimumScaleFactor(0.7)
         }
         .buttonStyle(BigButtonStyle(icon: "play.fill"))
     }
 
-    private var quickLaunch: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHead(title: "Quick launch", trailing: "Manual activity") { appState.screen = .addPast }
-            HStack(spacing: 8) {
-                if !inProgress {
-                    LaunchTile(icon: "timer", label: "Quick") {
-                        Task {
-                            let checkin = await appState.prepareCheckin()
-                            appState.ci = checkin
-                            LocalStore.shared.logEvent(type: "quick_start")
-                            var c = checkin
-                            c.notes = "Quick start — assumed a normal day."
-                            await appState.generateWorkout(c)
-                        }
-                    }
-                }
-                ForEach([("run", "figure.run", "Run"), ("cycle", "bicycle", "Ride"), ("walk", "figure.walk", "Walk"), ("hike", "figure.hiking", "Hike")], id: \.0) { kind, icon, label in
-                    LaunchTile(icon: icon, label: label, tint: Theme.green) { quickCardioKind = kind }
-                }
-            }
+    /// Straight to a plan, assuming a normal day.
+    private func quickStart() {
+        Task {
+            let checkin = await appState.prepareCheckin()
+            appState.ci = checkin
+            LocalStore.shared.logEvent(type: "quick_start")
+            var c = checkin
+            c.notes = "Quick start — assumed a normal day."
+            await appState.generateWorkout(c)
         }
     }
 
-    // MARK: Today's focus
+    /// Log something you did, in a few taps; + is any past workout.
+    private var activities: some View {
+        HStack(spacing: 8) {
+            ForEach([("run", "figure.run", "Run"), ("cycle", "figure.outdoor.cycle", "Ride"), ("walk", "figure.walk", "Walk"), ("hike", "figure.hiking", "Hike")], id: \.0) { kind, icon, label in
+                LaunchTile(icon: icon, label: label, tint: Theme.green) { quickCardioKind = kind }
+            }
+            LaunchTile(icon: "plus", label: "Log a past workout") { appState.screen = .addPast }
+        }
+    }
+
+    // MARK: Today's workout
 
     @ViewBuilder
-    private func focus(target: Int) -> some View {
-        let t = appState.todayPlan
-        VStack(alignment: .leading, spacing: 10) {
-            // the session's status while there is one; otherwise the way to your saved workouts
-            if let t {
-                SectionHead(title: "Today's focus", trailing: t.finished ? "Completed" : "Scheduled",
-                            trailingColor: t.finished ? Theme.green : Theme.amberText)
-            } else {
-                SectionHead(title: "Today's focus", trailing: "My workouts") { appState.openWorkouts(from: .home) }
-            }
-            if let t { planCard(t) }
-            else if let w = scheduled.sessions.first { savedCard(w, more: scheduled.sessions.count - 1, addOns: scheduled.addOns) }
-            else { emptyFocus }
-        }
+    private var focus: some View {
+        if let t = appState.todayPlan { planCard(t) }
+        else if let w = scheduled.sessions.first { savedCard(w, addOns: scheduled.addOns) }
+        else { weekCard }
+    }
+
+    private var libraryButton: some View {
+        IconButton(icon: "square.grid.2x2", label: "My workouts") { appState.openWorkouts(from: .home) }
     }
 
     private func planCard(_ t: Session) -> some View {
@@ -170,42 +192,25 @@ struct HomeView: View {
         let total = t.log.reduce(0) { $0 + $1.count }
         let done = t.log.reduce(0) { $0 + $1.filter(\.done).count }
         let load = Dashboard.projectedLoad(p, appState.history)
-        let meta = [p.estTimeMin > 0 ? "\(p.estTimeMin) min" : nil,
-                    Dashboard.averageRPE(p).map { "RPE \(Helpers.fmtKg($0))" },
-                    "\(p.exercises.count) exercises"].compactMap { $0 }.joined(separator: " • ")
-        return CoachCard {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(p.title.isEmpty ? p.sessionType : p.title)
-                        .font(Theme.head(26, weight: .bold)).textCase(.uppercase).tracking(0.5)
-                        .foregroundStyle(Theme.text).lineLimit(2)
-                    Text(meta).capsLabel(Theme.amberText, size: 13)
+        return WorkoutCard(name: p.title.isEmpty ? p.sessionType : p.title, exercises: p.exercises.map(\.name),
+                           color: t.finished ? Theme.green : Theme.amber) {
+            if p.estTimeMin > 0 { IconStat(icon: "clock", value: "\(p.estTimeMin)", label: "Minutes") }
+            if load > 0 { IconStat(icon: "scalemass", value: "\(Self.kgShort(load)) kg", label: "Target load") }
+            if let rpe = Dashboard.averageRPE(p) { IconStat(icon: Icon.effort, value: Helpers.fmtKg(rpe), label: "RPE") }
+        } corner: {
+            libraryButton
+        } actions: {
+            if t.finished {
+                Image(systemName: "checkmark.seal.fill").font(.system(size: 34)).foregroundStyle(Theme.green)
+                    .accessibilityElement().accessibilityLabel("Completed").accessibilityAddTraits(.isStaticText)
+            } else {
+                Ring(fraction: total > 0 ? Double(done) / Double(total) : 0, size: 60, line: 4) {
+                    RoundIconButton(icon: "play.fill", label: done > 0 ? "Resume, \(done) of \(total) sets done" : "Open today's workout", size: 48) { appState.screen = .workout }
                 }
-                Spacer()
-                IconWell(icon: "arrow.up.left.and.arrow.down.right")
-            }
-            ProgressLine(fraction: total > 0 ? Double(done) / Double(total) : 0, color: t.finished ? Theme.green : Theme.amber)
-                .padding(.vertical, 6)
-            HStack {
-                Text(load > 0 ? "Target load: \(Self.kgShort(load)) kg volume" : "\(done)/\(total) sets done")
-                    .font(Theme.meta(13)).foregroundStyle(Theme.muted)
-                Spacer()
-                Button { appState.screen = .workout } label: {
-                    HStack(spacing: 6) {
-                        Text(t.finished ? "View" : (done > 0 ? "Resume" : "Start"))
-                        Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold))
-                    }
-                    .font(Theme.head(15, weight: .bold)).textCase(.uppercase).tracking(1)
-                    .foregroundStyle(Theme.text)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Theme.bgHigh)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
-                }
-                .buttonStyle(.plain)
-                .disabled(t.finished)
-                .opacity(t.finished ? 0.5 : 1)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { if !t.finished { appState.screen = .workout } }
     }
 
     private var scheduled: (sessions: [SavedWorkout], addOns: [SavedWorkout]) {
@@ -214,49 +219,30 @@ struct HomeView: View {
     }
 
     /// No plan yet, but the library has a workout on today's weekday.
-    private func savedCard(_ w: SavedWorkout, more: Int, addOns: [SavedWorkout]) -> some View {
-        CoachCard {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Scheduled today" + (w.source == "trainer" ? " · \(w.trainer.isEmpty ? "trainer" : w.trainer)'s workout" : ""))
-                        .capsLabel(Theme.amberText, size: 12)
-                    Text(w.name).font(Theme.head(26, weight: .bold)).textCase(.uppercase).tracking(0.5).foregroundStyle(Theme.text).lineLimit(2)
-                    Text("\(w.exercises.count) exercises · \(w.adapt ? "coach adapts it to today" : "kept as written")"
-                         + (addOns.isEmpty ? "" : " · + " + addOns.map(\.name).joined(separator: ", ")))
-                        .font(Theme.meta(13)).foregroundStyle(Theme.muted)
-                }
-                Spacer()
-                IconWell(icon: "list.bullet.clipboard")
-            }
-            ExerciseSummary(exercises: w.exercises, max: 4).padding(.vertical, 4)
-            HStack {
-                Button(more > 0 ? "\(more) more scheduled today" : "All my workouts") { appState.openWorkouts(from: .home) }
-                    .font(Theme.body(13.5)).foregroundStyle(Theme.amberText)
-                Spacer()
-                Button {
-                    Task { await appState.startSavedWorkout(w.id) }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text("Start")
-                        Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold))
-                    }
-                    .font(Theme.head(15, weight: .bold)).textCase(.uppercase).tracking(1)
-                    .foregroundStyle(Theme.text)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Theme.bgHigh)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
-                }
-                .buttonStyle(.plain)
-            }
+    private func savedCard(_ w: SavedWorkout, addOns: [SavedWorkout]) -> some View {
+        WorkoutCard(name: w.name, exercises: w.exercises.map(\.name) + addOns.flatMap { $0.exercises.map(\.name) }, list: w.exercises) {
+            WorkoutBadges(w: w)
+            ForEach(addOns) { IconStat(icon: "plus.circle", value: $0.name, label: "Plus") }
+        } corner: {
+            libraryButton
+        } actions: {
+            RoundIconButton(icon: "play.fill", label: "Start \(w.name)", size: 52) { Task { await appState.startSavedWorkout(w.id) } }
         }
     }
 
-    private var emptyFocus: some View {
-        CoachCard {
-            Text("No plan yet").font(Theme.head(24, weight: .bold)).textCase(.uppercase).tracking(0.5)
-            Text("A one-minute check-in and the coach builds today's session around your recovery.")
-                .font(Theme.body(14)).foregroundStyle(Theme.muted)
+    /// Nothing planned: the muscles you've trained in the last 7 days.
+    private var weekCard: some View {
+        let names = appState.memo("home-trained|\(Helpers.todayStr())") {
+            let from = Helpers.daysAgoStr(6)
+            return appState.history.filter { $0.date >= from }.flatMap { s in
+                s.plan.exercises.enumerated().filter { (s.log[safe: $0.offset] ?? []).contains(where: \.isLogged) }.map(\.element.name)
+            }
         }
+        return WorkoutCard(name: "Last 7 days", exercises: names, color: Theme.green) {
+            EmptyView()
+        } corner: {
+            libraryButton
+        } actions: { EmptyView() }
     }
 
     /// 12400 → "12.4k"
@@ -264,18 +250,28 @@ struct HomeView: View {
         kg >= 1000 ? String(format: "%.1fk", Double(kg) / 1000).replacingOccurrences(of: ".0k", with: "k") : "\(kg)"
     }
 
-    // MARK: Notices + reviews
+    // MARK: Notes + reviews
 
-    private func notice(_ r: Dashboard.Readiness) -> some View {
+    private func isNoteOpen(_ r: Dashboard.Readiness) -> Bool {
+        noteOpen ?? (r.tone == .low && noticeDismissed != Helpers.todayStr())
+    }
+
+    private func setNote(_ r: Dashboard.Readiness, open: Bool) {
+        noteOpen = open
+        if !open, r.tone == .low, noticeDismissed != Helpers.todayStr() {
+            Cloud.shared.setState("noticeDismissed", .string(Helpers.todayStr()))
+            appState.stateTick += 1
+        }
+    }
+
+    private func note(_ r: Dashboard.Readiness) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            IconWell(icon: r.tone == .low ? "exclamationmark.triangle" : "checkmark.shield", tint: tone(r.tone), size: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text(r.tone == .low ? "Go easier today" : r.tone == .good ? "Recovery looks good" : "Normal recovery")
-                    .capsLabel(tone(r.tone), size: 12)
-                Text(r.note).font(Theme.body(14)).foregroundStyle(Theme.textBody).lineLimit(3)
+                if r.tone == .low { Text("Go easier today").capsLabel(tone(r.tone), size: 12) }
+                Text(r.note).font(Theme.body(14)).foregroundStyle(Theme.textBody)
             }
             Spacer(minLength: 0)
-            Button { Cloud.shared.setState("noticeDismissed", .string(Helpers.todayStr())); appState.stateTick += 1 } label: {
+            Button { withAnimation(.snappy(duration: 0.25)) { setNote(r, open: false) } } label: {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
                     .frame(width: 28, height: 28)
             }
@@ -283,21 +279,30 @@ struct HomeView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.bgPill)
+        .background(tone(r.tone).opacity(0.1))
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        .transition(.opacity)
     }
 
-    private func monthlyCard(_ r: MonthlyReportCache) -> some View {
-        CoachCard {
-            SectionHead(title: "Monthly report", trailing: "\(r.sum.count) sessions")
-            ExpandableText(text: r.text)
-        }
-    }
-
-    private func weeklyCard(_ r: WeeklyReviewCache) -> some View {
-        CoachCard {
-            SectionHead(title: "Weekly review", trailing: "\(r.count) sessions")
-            ExpandableText(text: r.text)
+    /// The coach's report, folded to one line until you want to read it.
+    private func review(_ title: String, icon: String, count: Int, text: String) -> some View {
+        let open = openReviews.contains(title)
+        return CoachCard(padding: 12) {
+            Button {
+                withAnimation(.snappy(duration: 0.25)) { if open { openReviews.remove(title) } else { openReviews.insert(title) } }
+            } label: {
+                HStack(spacing: 12) {
+                    IconWell(icon: icon)
+                    Text(title).font(Theme.body(16, weight: .medium)).foregroundStyle(Theme.text)
+                    Spacer(minLength: 4)
+                    IconStat(icon: "dumbbell.fill", value: "\(count)", label: "Sessions")
+                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open { Text(text).font(Theme.body(14.5)).foregroundStyle(Theme.textBody).textSelection(.enabled) }
         }
     }
 }

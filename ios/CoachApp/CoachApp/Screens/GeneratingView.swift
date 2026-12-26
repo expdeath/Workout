@@ -1,19 +1,15 @@
 import SwiftUI
 
 /// Ports src/screens/Generating.jsx — shown while Gemini builds the
-/// plan. Cycles reassurance lines unless the model-fallback ladder has a
-/// live status to show (AppState.statusMsg).
+/// plan: a body lighting up, and the model-fallback ladder's live status
+/// when it has one (AppState.statusMsg).
 struct GeneratingView: View {
     @Environment(AppState.self) private var appState
-    @State private var msg = 0
+    @State private var step = 0
     @State private var pulse = false
 
-    private static let messages = [
-        "Reading your training log…",
-        "Checking recovery signals…",
-        "Weighing volume vs. your evening…",
-        "Building the session…",
-    ]
+    /// lit one after the other while the plan is written
+    private static let groups = ["Shoulders", "Chest", "Back", "Arms", "Core", "Legs"]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,14 +22,16 @@ struct GeneratingView: View {
                 .foregroundStyle(Theme.amber)
                 .opacity(pulse ? 0.45 : 1)
 
-            ReadinessBar(value: Helpers.quickReadiness(appState.ci), label: "Readiness")
-                .frame(maxWidth: 320)
+            BodyPair(lit: BodyFigure.colors(MuscleMap.ofGroup(Self.groups[step])), height: 260, label: "Building your session")
+                .animation(.easeInOut(duration: 0.3), value: step)
                 .padding(.top, 28)
 
-            Text(appState.statusMsg.isEmpty ? Self.messages[msg] : appState.statusMsg)
+            // only speaks up when there's something to say (a retry, a wait)
+            Text(appState.statusMsg)
                 .font(Theme.body(14))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
+                .frame(minHeight: 40, alignment: .top)
                 .padding(.top, 18)
             Spacer()
         }
@@ -45,8 +43,8 @@ struct GeneratingView: View {
         }
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_800_000_000)
-                msg = (msg + 1) % Self.messages.count
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                step = (step + 1) % Self.groups.count
             }
         }
     }
