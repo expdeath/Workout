@@ -3,7 +3,7 @@ import ActionSheet from '../components/ActionSheet';
 import Icon from '../components/Icon';
 import { TabHeader, ProgressLine, IconWell, PageHero, useDesktop } from '../components/Shell';
 import { Caption, EffortSlider, IconStat, RoundIconButton, effortMood, moodColor } from '../components/Pictures';
-import { BodyWorks, ExercisePicture } from '../components/BodyMap';
+import { ExercisePicture, SessionPicture } from '../components/BodyMap';
 import { SessionStats } from './HistoryDetail';
 import { figureFor } from '../utils/muscles';
 import { fmtDate, fmtSet, setLogged, cleanWeight, cleanReps, cleanTime, cleanDist, isoDay, isFromHealth, todayStr } from '../utils/helpers';
@@ -335,13 +335,13 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
                 const name = cardio ? cardioName(h) : h.plan.title || h.plan.sessionType;
                 return (
                   <button key={sid(h)} className={'log-item' + (h === sel ? ' log-item--on' : '')} onClick={() => setSelId(sid(h))}>
-                    {cardio ? <IconWell icon={figureFor(name, 'cardio')} tint="var(--green)" size={46} /> : <span className="log-item__pic"><BodyWorks names={h.plan.exercises.map((e) => e.name)} height={52} /></span>}
+                    {cardio ? <IconWell icon={figureFor(name, 'cardio')} tint="var(--green)" size={46} /> : <span className="log-item__pic"><SessionPicture session={h} height={52} /></span>}
                     <span className="log-item__text">
                       <span className="log-item__title">{name}</span>
                       <span className="log-item__sub">{fmtDate(h.date)}{isFromHealth(h) && <HealthMark />}</span>
                     </span>
                     <span className="log-item__val">
-                      <b>{cardio ? (km ? `${round1(km)} km` : `${round1(min)} min`) : `${(sessionVolume(h) / 1000).toFixed(1)}t`}</b>
+                      <b>{cardio ? (km ? `${round1(km)} km` : `${round1(min)} min`) : sessionVolume(h) > 0 ? `${(sessionVolume(h) / 1000).toFixed(1)}t` : h.durationMin ? `${h.durationMin} min` : ''}</b>
                       {h.fin?.rpe ? <Effort rpe={h.fin.rpe} /> : null}
                     </span>
                   </button>
@@ -489,7 +489,7 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
             onClick={isEditing ? undefined : () => onOpen?.(h)}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <BodyWorks names={(view.plan.exercises || []).map((e) => e.name)} height={62} />
+              <SessionPicture session={view} height={62} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 17 }}>{view.plan.sessionType}</div>
                 <div className="log-sub">{fmtDate(view.date)}{isFromHealth(view) && <HealthMark />}</div>
@@ -514,8 +514,8 @@ export default function History({ history, onDelete, onUpdate, onOpen, onAddPast
               <>
                 <div className="stats-wrap" style={{ marginTop: 12 }}>
                   {view.durationMin ? <IconStat icon="time" value={`${view.durationMin} min`} label="Time" /> : null}
-                  <IconStat icon="scale" value={`${sessionVolume(view).toLocaleString()} kg`} label="Volume" word="lifted" />
-                  <IconStat icon="sets" value={setsDone} label="Sets" word="sets" />
+                  {sessionVolume(view) > 0 && <IconStat icon="scale" value={`${sessionVolume(view).toLocaleString()} kg`} label="Volume" word="lifted" />}
+                  {setsDone > 1 && <IconStat icon="sets" value={setsDone} label="Sets" word="sets" />}
                   {view.fin?.rpe ? <Effort rpe={view.fin.rpe} /> : null}
                 </div>
                 {isOpen &&

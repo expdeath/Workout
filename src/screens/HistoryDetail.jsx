@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Header from '../components/Header';
 import Icon from '../components/Icon';
 import { IconStat, effortMood, moodColor } from '../components/Pictures';
-import { BodyWorks, ExercisePicture } from '../components/BodyMap';
+import { ExercisePicture, SessionPicture } from '../components/BodyMap';
 import { IconWell } from '../components/Shell';
 import { fmtDate, fmtSet, isFromHealth, setLogged } from '../utils/helpers';
 import { askCoach } from '../api/gemini';
@@ -21,7 +21,7 @@ export function SessionStats({ s, kcal = s.kcal, height = 128 }) {
   ].filter(Boolean);
   return (
     <div className="session-stats">
-      <BodyWorks names={(s.plan?.exercises || []).map((e) => e.name)} height={height} />
+      <SessionPicture session={s} height={height} />
       <div>
         {all.map(([icon, value, label, word, tint]) => (
           <IconStat key={label} icon={icon} value={value} label={label} word={word} tint={tint} size={15} />

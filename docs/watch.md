@@ -12,8 +12,10 @@ sets. Planning, check-ins, history and the AI stay on the phone.
 | Rest | countdown ring, a tap at 10 s to go and at GO, +15s, Skip |
 | Effort | easy / good / grind for the set just logged (during the rest) |
 | Any exercise | tap its name → the list |
-| Finish | list → Finish workout → RPE (crown) → Save |
-| Heart rate, time, sets done | top line, live from the watch's own workout session |
+| Finish | list (or every set done) → Finish → effort (crown) → Save |
+| Heart rate, time | top line, live from the watch's own workout session |
+| Sets done | Wear OS: a ring around the edge, one notch per set, and a dot per set under the exercise |
+| What it works | Wear OS: the phone's body picture (`android/figure`, shared by both apps) |
 
 The watch also runs a workout session for the whole workout (HKWorkoutSession
 on Apple Watch, Health Services + a foreground service on Wear OS). That's

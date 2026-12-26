@@ -25,7 +25,7 @@ import Icon from '../components/Icon';
 import { LineChart, TrainingHeatmap } from '../components/Charts';
 import { TabHeader, ProgressLine, LaunchTile, IconWell, KpiCard, useShell } from '../components/Shell';
 import { Face, Ring, Caption, IconStat, RoundIconButton, HealthChips, InfoButton, Sparkline, effortMood, moodColor } from '../components/Pictures';
-import { BodyWorks, DayBody, ExercisePicture } from '../components/BodyMap';
+import { BodyWorks, DayBody, ExercisePicture, SessionPicture } from '../components/BodyMap';
 import WorkoutCard, { WorkoutBadges } from '../components/WorkoutCard';
 
 const WEEK_MS = 7 * 86400000;
@@ -547,7 +547,7 @@ function Recent({ history, onOpen, onLog }) {
               {cardio ? (
                 <IconWell icon={figureFor(s.plan.exercises[0]?.name, 'cardio')} tint="var(--green)" size={64} />
               ) : (
-                <BodyWorks names={s.plan.exercises.map((e) => e.name)} height={76} />
+                <SessionPicture session={s} height={76} />
               )}
               <div style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>{fmtDate(s.date)}</span>
@@ -556,7 +556,7 @@ function Recent({ history, onOpen, onLog }) {
                   {s.durationMin ? <IconStat icon="time" value={s.durationMin} label="Minutes" word="min" size={13} /> : null}
                   {cardio
                     ? km > 0 && <IconStat icon="route" value={Math.round(km * 10) / 10} label="Distance" word="km" size={13} />
-                    : <IconStat icon="scale" value={`${kgShort(sessionVolume(s))} kg`} label="Lifted" size={13} />}
+                    : sessionVolume(s) > 0 && <IconStat icon="scale" value={`${kgShort(sessionVolume(s))} kg`} label="Lifted" size={13} />}
                   {s.fin?.rpe ? <IconStat icon="effort" value={s.fin.rpe} label="RPE" tint={moodColor(effortMood(s.fin.rpe))} size={13} /> : null}
                 </div>
               </div>

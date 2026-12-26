@@ -66,6 +66,15 @@ export function ExercisePicture({ name, sessionType, size = 46, done = false }) 
   );
 }
 
+/** What a session works — or, when it isn't about muscles (yoga, a gym
+ *  session only a watch recorded), what it was. */
+export function SessionPicture({ session, height = 120 }) {
+  const names = (session.plan?.exercises || []).map((e) => e.name);
+  return names.length && !musclesOfSession(names).main.length
+    ? <ExercisePicture name={names[0]} sessionType={session.plan.sessionType} size={Math.round(height * 0.75)} />
+    : <BodyWorks names={names} height={height} />;
+}
+
 /** Tap where it's sore or where it hurts. The answer is kept as words
  *  ("chest, lower back") — what the coach reads. Words typed elsewhere that
  *  aren't on the picture stay in the answer. */

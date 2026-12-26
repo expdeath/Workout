@@ -11,7 +11,7 @@ twin of this page is docs/app-store.md.
 | **Signed release build** | Upload key `~/.android-keys/coach-upload.jks`, password in the Keychain item `coach-android-upload-key` (android/README.md → Releasing). `./gradlew :app:bundleRelease` builds `app-release.aab`; R8 release build verified on the emulator. |
 | **Target API** | targetSdk 36, compileSdk 37.2, minSdk 28. |
 | **Account deletion** (in app + on the web) | Settings → Delete account; without the app: the website's Settings → Delete account. Policy anchor: https://expdeath.github.io/Workout/privacy.html#delete |
-| **Health Connect** | Reads only what the coach uses (HRV, resting HR, steps, VO₂max, active energy, exercise, distance, respiratory rate, weight, SpO₂, sleep, skin temperature). The three write permissions only the Wear OS app needs are gone until 1.1. Rationale screen + permission-usage activity are declared. |
+| **Health Connect** | Reads only what the coach uses (HRV, resting HR, steps, VO₂max, active energy, exercise and its heart rate, distance, respiratory rate, weight, SpO₂, sleep, skin temperature), for all the years there are (`READ_HEALTH_DATA_HISTORY`), and writes one thing: the workouts finished in COACH (`WRITE_EXERCISE`). The energy and heart-rate write permissions only the Wear OS app needs are gone until 1.1. Rationale screen + permission-usage activity are declared. |
 | **AI consent** | Asked before anything goes to Gemini; Settings → AI Coach switches it off. |
 | **Crash reports** | Crashlytics, anonymous, Settings → Privacy switch; release builds upload the R8 mapping. |
 | **App Check** | Play Integrity in release, debug provider in debug. Not enforced yet (step 7). |
@@ -58,5 +58,5 @@ twin of this page is docs/app-store.md.
 - A Baseline Profile (`androidx.baselineprofile` + a macrobenchmark module)
   would cut cold start further; it has to be generated on a device.
 - Wear OS app (1.1): test on a real watch, then flip `WATCH_APP`, restore the
-  three Health Connect write permissions, and publish it as a Wear OS form
+  energy and heart-rate write permissions, and publish it as a Wear OS form
   factor in the same listing.

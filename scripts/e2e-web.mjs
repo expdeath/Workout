@@ -49,10 +49,11 @@ page.on('pageerror', (e) => consoleErrors.push('PAGEERROR ' + e.message.slice(0,
 
 // Gemini, mocked: a plan for workout generation, a plain answer for everything else
 let geminiCalls = 0;
+let recoveryScore = 72; // undefined = the coach left it out
 await page.route('**/generativelanguage.googleapis.com/**', async (route) => {
   geminiCalls++;
   const body = route.request().postData() || '';
-  const plan = { sessionType: 'Pull', title: 'Back & biceps', recoveryScore: 72, reasoning: 'Mock plan from the test.',
+  const plan = { sessionType: 'Pull', title: 'Back & biceps', recoveryScore, reasoning: 'Mock plan from the test.',
     warmup: ['5 min row'], cooldown: ['hang 30s'], estTimeMin: 45, concerns: '',
     exercises: [{ name: 'Lat Pulldown', sets: 3, reps: '8-10', rpe: '8', rest: '90s', suggestedWeight: '50kg', notes: '' },
                 { name: 'Seated Row', sets: 3, reps: '10', rpe: '8', rest: '90s', suggestedWeight: '45kg', notes: '' }] };
@@ -191,8 +192,18 @@ await step('AI plan generation (mock Gemini) → workout', async () => {
   await aria('Coach plans it').click();
   await btn(/build session/i).scrollIntoViewIfNeeded(); await btn(/build session/i).click();
   await see(/lat pulldown/i, 20000); await see(/seated row/i);
+  await page.getByRole('img', { name: 'Recovery 72' }).waitFor();
 });
 await step('cancel the AI session', async () => {
+  await aria('Cancel this session').click();
+  await page.getByRole('button', { name: /^discard/i }).filter({ visible: true }).last().click(); await btn(/plan another session|start workout/i).waitFor();
+});
+await step('a plan without a recovery score shows none', async () => {
+  recoveryScore = undefined;
+  await btn(/plan another session|start workout/i).click(); await page.waitForTimeout(800);
+  await aria('Coach plans it').click(); await btn(/build session/i).scrollIntoViewIfNeeded(); await btn(/build session/i).click();
+  await see(/lat pulldown/i, 20000);
+  if (await page.getByRole('img', { name: /^Recovery/ }).filter({ visible: true }).count()) throw new Error('a made-up recovery score');
   await aria('Cancel this session').click();
   await page.getByRole('button', { name: /^discard/i }).filter({ visible: true }).last().click(); await btn(/plan another session|start workout/i).waitFor();
 });
@@ -217,6 +228,8 @@ await step('restores a backup of 60 workouts, some from Apple Health', async () 
   const sessions = Array.from({ length: 60 }, (_, i) => (i % 5 === 0
     ? { id: `${day(i + 1)}#r${i}`, date: day(i + 1), finished: true, origin: 'health', originName: 'Apple Watch', durationMin: 30, kcal: 321, avgHr: 148,
         plan: { sessionType: 'Cardio', title: '5.2km run', exercises: [{ name: 'Running', sets: 1, reps: '30 min' }] }, log: [[{ done: true, time: '30', dist: '5.2' }]] }
+    : i === 1 ? { id: `${day(2)}#w1`, date: day(2), finished: true, origin: 'health', originName: 'Apple Watch', durationMin: 52, kcal: 310, avgHr: 118,
+        plan: { sessionType: 'Strength', title: 'Strength training', exercises: [{ name: 'Strength training', sets: 1, reps: '' }] }, log: [[{ done: true, time: '52', dist: '' }]] }
     : { id: `${day(i + 1)}#s${i}`, date: day(i + 1), finished: true, durationMin: 50,
         plan: { sessionType: 'Pull', title: 'Pull day', exercises: [{ name: 'Deadlift', sets: 2, reps: '5' }] }, log: [[{ weight: '100', reps: '5', done: true }, { weight: '100', reps: '5', done: true }]], fin: { rpe: 7 } }));
   const health = Array.from({ length: 40 }, (_, i) => ({ date: day(i), hrv: 55 + (i % 7), rhr: 57, sleepH: 7.2, steps: 8000 }));
@@ -225,7 +238,7 @@ await step('restores a backup of 60 workouts, some from Apple Health', async () 
   await see(/restored 60 sessions/i, 20000);
   await page.locator('.panel-sheet [aria-label="Close"]').click();
   await page.locator('.settings-row', { hasText: 'Watch & Health' }).click();
-  await page.getByRole('img', { name: /from apple health or health connect: 12/i }).waitFor();
+  await page.getByRole('img', { name: /from apple health or health connect: 13/i }).waitFor();
   await page.locator('.panel-sheet [aria-label="Close"]').click();
 });
 await step('a run from Health: heart mark, measured calories, heart rate', async () => {
@@ -233,6 +246,13 @@ await step('a run from Health: heart mark, measured calories, heart rate', async
   await page.locator('.card--tappable').filter({ hasText: 'Running' }).first().click();
   await page.getByRole('img', { name: 'Calories 321 cal' }).waitFor(); await page.getByRole('img', { name: 'Average heart rate 148' }).waitFor();
   await page.locator('.icon-btn--back').click(); await tab('Today').click();
+});
+await step('a gym session only the watch recorded: its minutes, never "0 kg"', async () => {
+  await tab('Log').click();
+  const card = page.locator('.card--tappable').filter({ hasText: 'Strength' }).first();
+  await card.getByRole('img', { name: 'Time 52 min' }).waitFor(); await card.locator('.ex-pic').first().waitFor();
+  if (/kg/.test(await card.textContent()) || await card.getByRole('img', { name: /^Sets/ }).count()) throw new Error(await card.textContent());
+  await tab('Today').click();
 });
 await step('desktop layout (1440px)', async () => {
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(800);
