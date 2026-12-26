@@ -20,6 +20,7 @@ struct LineChartView: View {
     @State private var selected: String?
 
     var body: some View {
+        let shown = axisLabels
         Chart {
             ForEach(Array(points.enumerated()), id: \.offset) { i, p in
                 AreaMark(x: .value("When", "\(i)|\(p.label)"), y: .value("Value", p.value))
@@ -42,8 +43,13 @@ struct LineChartView: View {
         }
         .chartXSelection(value: $selected)
         .chartXAxis {
-            AxisMarks(values: axisLabels) { v in
-                AxisValueLabel(anchor: v.index == 0 ? .topLeading : v.index == v.count - 1 ? .topTrailing : .top) { Text((v.as(String.self) ?? "").split(separator: "|").last.map(String.init) ?? "").font(Theme.meta(10)).fixedSize().foregroundStyle(Theme.muted) }
+            AxisMarks(values: shown) { v in
+                // iOS 27 hands over every point's label, not just the three asked for
+                if let key = v.as(String.self), shown.contains(key) {
+                    AxisValueLabel(anchor: key == shown.first ? .topLeading : key == shown.last ? .topTrailing : .top) {
+                        Text(key.split(separator: "|").last.map(String.init) ?? "").font(Theme.meta(10)).fixedSize().foregroundStyle(Theme.muted)
+                    }
+                }
             }
         }
         .chartYAxis {
@@ -72,6 +78,7 @@ struct BarChartView: View {
     var unit = ""
     var color: Color = Theme.chartAmber
     @State private var selected: String?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         Chart {
@@ -88,7 +95,13 @@ struct BarChartView: View {
         }
         .chartXSelection(value: $selected)
         .chartXAxis {
-            AxisMarks { _ in AxisValueLabel().font(Theme.meta(10)).foregroundStyle(Theme.muted) }
+            // as many dates as fit beside each other, the newest always
+            let step = (bars.count > 8 ? 2 : 1) * (textSize > .xLarge ? 2 : 1)
+            AxisMarks { v in
+                if (bars.count - 1 - v.index) % step == 0 {
+                    AxisValueLabel(anchor: step > 1 && v.index == bars.count - 1 ? .topTrailing : .top) { Text(v.as(String.self) ?? "").font(Theme.meta(10)).fixedSize().foregroundStyle(Theme.muted) }
+                }
+            }
         }
         .chartYAxis {
             AxisMarks(position: .leading) { v in

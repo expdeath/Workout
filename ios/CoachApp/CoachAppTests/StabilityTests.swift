@@ -22,6 +22,12 @@ final class StabilityTests: XCTestCase {
         }
     }
 
+    /// The rules allow 20 lookups a batch and make one per session: a backup
+    /// of 40 workouts used to be refused.
+    func testSessionsAreWrittenInBatchesTheRulesAccept() {
+        XCTAssertTrue((1...18).contains(Cloud.sessionsPerBatch))
+    }
+
     /// The bell's inbox is asked for by five headers on every redraw. It
     /// used to go through the whole log each time (142 ms at 120 sessions).
     func testTheBellIsKeptUntilTheLogChanges() {

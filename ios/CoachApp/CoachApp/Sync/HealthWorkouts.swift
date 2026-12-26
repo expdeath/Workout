@@ -303,6 +303,17 @@ nonisolated enum WorkoutMatch {
 
         // ── in: workouts COACH didn't record ──
         let outside = items.filter { $0.sessionId == nil } // the Watch app's own file stands for its session, too
+        // imported on the person's other phone, or here before its app moved the start
+        let here = Set(outside.map(sessionId))
+        let elsewhere = Dictionary(grouping: sessions.filter { $0.isFromHealth && !here.contains($0.id) }) { $0.date }
+        func importedElsewhere(_ i: Item) -> Bool {
+            Set([i.start.addingTimeInterval(-86400), i.start, i.end].map { Helpers.isoDay.string(from: $0) }).contains { day in
+                (elsewhere[day] ?? []).contains { s in
+                    let start = Date(timeIntervalSince1970: s.startedAt / 1000)
+                    return overlap(start, start.addingTimeInterval(Double(s.durationMin ?? 0) * 60), i.start, i.end) >= 0.5
+                }
+            }
+        }
         var settled: [String: [Item]] = [:] // by start day: already matched or taken
         var settledIds = Set<String>()
         var taken: [Item] = []
@@ -335,7 +346,7 @@ nonisolated enum WorkoutMatch {
                 continue
             }
             // COACH's own file without its session (deleted, or not synced yet) · a moment's accidental recording
-            if i.fromCoach || i.minutes < 5 { continue }
+            if i.fromCoach || i.minutes < 5 || importedElsewhere(i) { continue }
             settle(i)
             taken.append(i)
         }

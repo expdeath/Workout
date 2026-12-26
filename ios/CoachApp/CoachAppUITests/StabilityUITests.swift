@@ -314,7 +314,7 @@ final class StabilityUITests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap() // back; its name differs between iOS versions
         let lift = starting(" in 30 days")
         XCTAssertTrue(lift.waitForExistence(timeout: 5)); scrollTo(lift); lift.tap()
-let oneRM = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1RM'")).firstMatch
+        let oneRM = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1RM'")).firstMatch
         XCTAssertTrue(oneRM.waitForExistence(timeout: 5), "the lift opens in Records")
         sleep(2)
         XCTAssertLessThan(oneRM.frame.maxY, app.tabBars.firstMatch.frame.minY, "and is in view, not behind the tab bar")
@@ -325,6 +325,26 @@ let oneRM = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1RM'
             XCTAssertTrue(app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Ask about'")).firstMatch.waitForExistence(timeout: 5), "a trained day opens its session")
         }
         assertAlive("Today's shortcuts")
+    }
+
+    /// No text is squeezed to a column of letters, the way the date of an
+    /// imported run once was in the log. Normal and large text.
+    func testNoTextIsSqueezed() throws {
+        continueAfterFailure = true // name every screen at once
+        for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryXXXL"] {
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", size]
+            for screen in ["home", "history", "progress", "records", "settings", "workouts", "checkIn", "workout", "finish"] {
+                launch(screen, ["COACH_DEBUG_IMPORTED": "6"])
+                sleep(2)
+                var squeezed: [String] = []
+                func look(_ e: XCUIElementSnapshot) {
+                    if e.elementType == .staticText, e.label.count > 3, e.frame.width > 0, e.frame.height > e.frame.width * 1.6 { squeezed.append("“\(e.label)” \(e.frame.size)") }
+                    e.children.forEach(look)
+                }
+                look(try app.snapshot())
+                XCTAssertEqual(squeezed, [], "\(screen), \(size)")
+            }
+        }
     }
 
     /// Random taps, swipes and typing for `COACH_MONKEY_SECONDS` (default 40).

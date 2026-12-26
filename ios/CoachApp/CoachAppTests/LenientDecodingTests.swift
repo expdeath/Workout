@@ -53,7 +53,7 @@ final class LenientDecodingTests: XCTestCase {
         XCTAssertEqual(plan.sessionType, "Push")
         XCTAssertEqual(plan.exercises.count, 1)
         XCTAssertEqual(plan.reasoning, "Session chosen from your check-in and recent log.")
-        XCTAssertEqual(plan.recoveryScore, 50)
+        XCTAssertNil(plan.recoveryScore, "a score nobody gave isn't shown as 50")
     }
 
     func testPlan_restDayAllowsEmptyExercises() throws {

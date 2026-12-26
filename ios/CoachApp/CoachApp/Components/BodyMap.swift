@@ -178,6 +178,21 @@ struct BodyPair: View {
     }
 }
 
+/// What a session works — or, when it isn't about muscles, what it was.
+struct SessionPicture: View {
+    let session: Session
+    let height: CGFloat
+
+    var body: some View {
+        let names = session.plan.exercises.map(\.name)
+        if let first = names.first, MuscleMap.ofSession(names).main.isEmpty {
+            ExercisePicture(name: first, sessionType: session.plan.sessionType, size: height * 0.75)
+        } else {
+            BodyPair.works(names, height: height)
+        }
+    }
+}
+
 /// One small figure for a day: the side that shows more of what it works.
 /// No names = a rest day, faded.
 struct DayBody: View {

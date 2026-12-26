@@ -92,6 +92,16 @@ final class HealthWorkoutsTests: XCTestCase {
         XCTAssertTrue(plan([item("2026-12-18", 7, 2)], []).add.isEmpty, "two minutes isn't a workout")
     }
 
+    /// An iPhone and an Android phone on one account: the run Health Connect
+    /// brought in is the one Apple Health has, a few seconds apart.
+    func testAWorkoutTheOtherPhoneImportedIsNotASecondOne() {
+        let there = plan([item("2026-12-18", 7, 31)], []).add[0]
+        let here = item("2026-12-18", 7.004, 31)
+        XCTAssertTrue(plan([here], [there]).add.isEmpty)
+        XCTAssertTrue(plan([here], [there]).dropImported.isEmpty, "and it stays")
+        XCTAssertEqual(plan([item("2026-12-18", 19, 31)], [there]).add.count, 1, "a run that evening is another one")
+    }
+
     func testCoachWorkoutsGoToHealthOnce() {
         let push = lifted("2026-12-18", 18)
         let p = plan([], [push])

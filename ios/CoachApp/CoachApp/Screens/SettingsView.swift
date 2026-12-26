@@ -375,7 +375,7 @@ struct SettingsView: View {
             QLabel(text: "Your data")
             Text("\(appState.history.count) sessions · \(eventCount.map(String.init) ?? "…") events")
                 .font(Theme.meta(13)).foregroundStyle(Theme.muted)
-            HStack(spacing: 8) {
+            Wrap(spacing: 8, lineSpacing: 8) {
                 Chip(title: "Export") { Task { do { shareURL = try await appState.exportBackupFile() } catch { dataMsg = "Export failed: \(error.localizedDescription)" } } }
                 Chip(title: "Import") { importing = true }
                 Chip(title: "Export CSV") { do { shareURL = try appState.exportCsvFile() } catch { dataMsg = "Export failed: \(error.localizedDescription)" } }

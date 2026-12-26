@@ -138,7 +138,7 @@ struct HistoryView: View {
         return HStack(spacing: 12) {
             Image(systemName: hit ? "checkmark.seal.fill" : "target").font(.system(size: 19, weight: .semibold)).foregroundStyle(hit ? Theme.green : Theme.amberText)
             ProgressLine(fraction: Double(done) / Double(max(target, 1)), color: hit ? Theme.green : Theme.amber, height: 7)
-            Text("\(done)/\(target)").font(Theme.head(18, weight: .bold)).foregroundStyle(hit ? Theme.green : Theme.text)
+            Text("\(done)/\(target)").font(Theme.head(18, weight: .bold)).foregroundStyle(hit ? Theme.green : Theme.text).fixedSize()
             Caption("this week")
         }
         .padding(.horizontal, 4).padding(.vertical, 2)
@@ -164,11 +164,11 @@ struct HistoryView: View {
 
     private func cardHeader(_ h: Session, open: Bool?) -> some View {
         HStack(spacing: 12) {
-            BodyPair.works(h.plan.exercises.map(\.name), height: 62)
+            SessionPicture(session: h, height: 62)
             VStack(alignment: .leading, spacing: 2) {
                 Text(h.plan.sessionType).font(Theme.body(17, weight: .bold)).foregroundStyle(Theme.text).lineLimit(1)
-                HStack(spacing: 8) {
-                    Text(Helpers.fmtDate(h.date)).font(Theme.meta(13)).foregroundStyle(Theme.muted)
+                Wrap(spacing: 8, lineSpacing: 2) {
+                    Text(Helpers.fmtDate(h.date)).font(Theme.meta(13)).foregroundStyle(Theme.muted).lineLimit(1)
                     if h.isFromHealth { HStack(spacing: 4) {
                             Image(systemName: "heart.fill").font(.system(size: 12)).foregroundStyle(Theme.red).accessibilityLabel("From Apple Health")
                             Caption("Health").accessibilityHidden(true)
@@ -204,8 +204,9 @@ struct HistoryView: View {
             cardHeader(h, open: open)
             Wrap(spacing: 16, lineSpacing: 6) {
                 if let m = h.durationMin { IconStat(icon: "clock", value: "\(m) min", label: "Time") }
-                IconStat(icon: Icon.volume, value: "\(Stats.sessionVolume(h).formatted()) kg", label: "Volume", word: "lifted")
-                IconStat(icon: Icon.sets, value: "\(sets.count)", label: "Sets", word: "sets")
+                let volume = Stats.sessionVolume(h)
+                if volume > 0 { IconStat(icon: Icon.volume, value: "\(volume.formatted()) kg", label: "Volume", word: "lifted") }
+                if sets.count > 1 { IconStat(icon: Icon.sets, value: "\(sets.count)", label: "Sets", word: "sets") } // one line = a run, or a whole session from Health
                 if let f = h.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", word: "effort", tint: Face.color(EffortSlider.mood(f.rpe))) }
             }
             if open {
@@ -250,8 +251,8 @@ struct HistoryView: View {
                 IconWell(icon: ExercisePicture.figure(h.plan.exercises.first?.name ?? "", "cardio"), tint: Theme.green, size: 46)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(h.plan.exercises.first?.name ?? h.plan.sessionType).font(Theme.body(17, weight: .bold)).lineLimit(1)
-                    HStack(spacing: 12) {
-                        Text(Helpers.fmtDate(h.date)).font(Theme.meta(13)).foregroundStyle(Theme.muted)
+                    Wrap(spacing: 12, lineSpacing: 2) {
+                        Text(Helpers.fmtDate(h.date)).font(Theme.meta(13)).foregroundStyle(Theme.muted).lineLimit(1)
                         if km > 0 && min > 0 { IconStat(icon: "clock", value: "\(Helpers.fmtKg(min)) min", label: "Time") }
                         if h.isFromHealth { HStack(spacing: 4) {
                             Image(systemName: "heart.fill").font(.system(size: 12)).foregroundStyle(Theme.red).accessibilityLabel("From Apple Health")
@@ -259,9 +260,9 @@ struct HistoryView: View {
                         }.fixedSize() }
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(km > 0 ? "\(Helpers.fmtKg(km)) km" : "\(Helpers.fmtKg(min)) min").font(Theme.head(20, weight: .bold))
+                    Text(km > 0 ? "\(Helpers.fmtKg(km)) km" : "\(Helpers.fmtKg(min)) min").font(Theme.head(20, weight: .bold)).lineLimit(1).fixedSize()
                     if let f = h.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", word: "effort", tint: Face.color(EffortSlider.mood(f.rpe))) }
                 }
                 Button { sheet = SheetState(id: h.id) } label: {

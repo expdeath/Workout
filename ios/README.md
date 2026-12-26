@@ -31,18 +31,17 @@ next.
 | Coach chat sheet | ✅ Done (shared chat-<date> with the web) |
 | My workouts (own + trainer's, schedule, add-ons, build with coach from text/photo) | ✅ Done, unit-tested (shared `workout-<id>` state with the web) |
 | Search · Records share/export · Alerts & reports switches | ✅ Done (shared `prefs` state with the web) |
-| HealthKit | ✅ Built + unit-tested; needs a run on the real iPhone (Settings → Connect Apple Health) |
+| Apple Health, both ways | ✅ Done, UI-tested — every day's numbers and all workouts come in, finished workouts go out (`Sync/HealthWorkouts.swift`; Settings → Apple Watch & Health) |
 | App Store / TestFlight distribution | Deliberately deferred — see "Distribution" below |
 
-93 unit tests (`CoachAppTests/`) and 5 UI tests (`CoachAppUITests/`), all
-passing on the iPhone 17 Pro simulator (2026-10-10). `ParityTests` pins the
+137 unit tests (`CoachAppTests/`) and 18 UI tests (`CoachAppUITests/`), all
+passing on the iPhone 18 Pro (iOS 27.3) and iPhone 17 Pro (iOS 26.5)
+simulators (2026-12-26); the video one wants
+`TEST_RUNNER_COACH_CLIP=<a .mov on the Mac>`, and the cloud end-to-end one
+is skipped without an account (below). `ParityTests` pins the
 behaviour that must match the web and Android apps. `COACH_DEBUG_WORKOUTS=1`
 with the debug seed adds saved workouts; `COACH_DEBUG_SCREEN=workouts`
 opens My workouts.
-The unit tests pass (run on macOS on 2026-10-07 — see "Dev workflow"
-for why). The UI tests and the Firestore/Google sign-in flow haven't
-run since the move to Firestore: the simulator was unavailable (Xcode 27
-was missing its CoreSimulator update).
 
 ## How this app relates to the website
 

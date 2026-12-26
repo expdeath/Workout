@@ -341,7 +341,7 @@ struct HomeView: View {
                             Sparkline(values: best.trend).frame(height: 40)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Text(gain).font(Theme.head(20, weight: .bold)).foregroundStyle(Theme.green)
+                            Text(gain).font(Theme.head(20, weight: .bold)).foregroundStyle(Theme.green).lineLimit(1).fixedSize()
                             Caption("in 30 days")
                         }
                         Text(best.lift.name).font(Theme.meta(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
@@ -428,7 +428,7 @@ struct HomeView: View {
             } label: {
                 HStack(spacing: 12) {
                     IconWell(icon: icon)
-                    Text(title).font(Theme.body(16, weight: .medium)).foregroundStyle(Theme.text)
+                    Text(title).font(Theme.body(16, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer(minLength: 4)
                     IconStat(icon: "dumbbell.fill", value: "\(count)", label: "Sessions", word: "sessions")
                     Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)

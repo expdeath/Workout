@@ -28,7 +28,7 @@ struct HistoryDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 18) {
-                        BodyPair.works(s.plan.exercises.map(\.name), height: 128)
+                        SessionPicture(session: s, height: 128)
                         VStack(alignment: .leading, spacing: 9) {
                             IconStat(icon: "calendar", value: Helpers.fmtDate(s.date), label: "Date", size: 15)
                             if let m = s.durationMin { IconStat(icon: "clock", value: "\(m) min", label: "Time", size: 15) }

@@ -9,6 +9,7 @@ struct ProgressScreen: View {
     @State private var range = "8w"
     @State private var exIdx = 0
     @State private var exMetric = "w" // w = best set weight · e = est. 1RM
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var weekMode = "volume"
     @State private var recMode = "hrv"
 
@@ -121,16 +122,16 @@ struct ProgressScreen: View {
             CoachCard {
                 HStack(spacing: 12) {
                     ExercisePicture(name: sel.name, size: 52)
-                    VStack(alignment: .leading, spacing: 4) {
+                    let metrics = HStack(spacing: 4) {
+                        Chip(title: "Weight", on: metric == "w") { exMetric = "w" }
+                        Chip(title: "1RM", on: metric == "e") { exMetric = "e" }
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(sel.name).font(Theme.head(22, weight: .bold)).textCase(.uppercase).tracking(0.5).lineLimit(2)
+                        if showE1, textSize > .xLarge { metrics } // large text: no room beside the name
                     }
-                    Spacer()
-                    if showE1 {
-                        HStack(spacing: 4) {
-                            Chip(title: "Weight", on: metric == "w") { exMetric = "w" }
-                            Chip(title: "1RM", on: metric == "e") { exMetric = "e" }
-                        }
-                    }
+                    Spacer(minLength: 0)
+                    if showE1, textSize <= .xLarge { metrics }
                 }
                 HStack(alignment: .lastTextBaseline, spacing: 8) {
                     Text("\(Helpers.fmtKg(latest))").font(Theme.head(36, weight: .bold)).foregroundStyle(Theme.amberText)
@@ -159,11 +160,13 @@ struct ProgressScreen: View {
 
     private func weeklyCard(_ all: [Session]) -> some View {
         CoachCard {
-            HStack {
-                CardLabel(text: "Weekly training")
-                Spacer()
+            let modes = HStack {
                 Chip(title: "Volume", on: weekMode == "volume") { weekMode = "volume" }
                 Chip(title: "Sessions", on: weekMode == "sessions") { weekMode = "sessions" }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack { CardLabel(text: "Weekly training"); Spacer(); modes }
+                VStack(alignment: .leading, spacing: 8) { CardLabel(text: "Weekly training"); modes }
             }
             let buckets = Stats.weeklyBuckets(all, n: min(weeks, 12))
             if weekMode == "volume" {

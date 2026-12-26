@@ -290,7 +290,7 @@ struct Chip: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).capsLabel(on ? Theme.onAmber : Theme.textBody, size: 12)
+            Text(title).capsLabel(on ? Theme.onAmber : Theme.textBody, size: 12).lineLimit(1).fixedSize()
                 .padding(.horizontal, 12).padding(.vertical, 7)
                 .background(on ? Theme.amber : Theme.bgPill)
                 .clipShape(Capsule())
@@ -313,7 +313,7 @@ struct SettingsRow<Trailing: View>: View {
         let row = HStack(spacing: 14) {
             IconWell(icon: icon, tint: tint)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.body(16, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(title).font(Theme.body(16, weight: .medium)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.7)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle).font(Theme.meta(13)).foregroundStyle(Theme.muted).lineLimit(1)
                 }

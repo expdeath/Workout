@@ -81,7 +81,7 @@ struct Plan: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sessionType = c.lenientString(.sessionType) ?? ""
         title = c.lenientString(.title) ?? ""
-        recoveryScore = c.lenientInt(.recoveryScore).map { max(0, min(100, $0)) } ?? 50
+        recoveryScore = c.lenientInt(.recoveryScore).map { max(0, min(100, $0)) } // none is none, not a made-up 50
         reasoning = c.lenientString(.reasoning) ?? "Session chosen from your check-in and recent log."
         warmup = c.lenientStrings(.warmup) ?? []
         exercises = c.lenient([Exercise].self, .exercises) ?? []

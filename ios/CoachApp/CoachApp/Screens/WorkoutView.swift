@@ -125,13 +125,12 @@ struct WorkoutView: View {
     /// What today is: its name, the muscles it works, how long and how
     /// recovered you are. The coach's reasoning waits behind the brain.
     private func overview(_ p: Plan) -> some View {
-        let score = p.recoveryScore ?? 50
-        return HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(p.sessionType.uppercased())
                     .font(Theme.head(40, weight: .bold)).foregroundStyle(Theme.amber).lineLimit(2).minimumScaleFactor(0.6)
-                HStack(spacing: 11) {
-                    IconStat(icon: "heart.fill", value: "\(score)", label: "Recovery", word: "recovery", tint: scoreColor(score), color: scoreColor(score), size: 15)
+                Wrap(spacing: 11, lineSpacing: 0) {
+                    if let score = p.recoveryScore { IconStat(icon: "heart.fill", value: "\(score)", label: "Recovery", word: "recovery", tint: scoreColor(score), color: scoreColor(score), size: 15) }
                     if p.estTimeMin > 0 { IconStat(icon: "clock", value: "\(p.estTimeMin)", label: "Minutes", word: "min", size: 15) }
                     if !p.reasoning.isEmpty {
                         InfoButton(text: p.reasoning, label: "Why this session", icon: "brain.head.profile", color: Theme.amberText, word: "why")

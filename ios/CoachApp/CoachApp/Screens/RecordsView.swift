@@ -126,7 +126,7 @@ struct RecordsView: View {
 
     private func honorRoll(earned: Int, of total: Int, records: Int, _ history: [Session]) -> some View {
         CoachCard(stroke: Theme.amber.opacity(0.35)) {
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 Ring(fraction: Double(earned) / Double(max(total, 1)), size: 76, line: 6) {
                     Image(systemName: "trophy.fill").font(.system(size: 28)).foregroundStyle(Theme.amberText)
                 }

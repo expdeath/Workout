@@ -17,6 +17,10 @@ import GoogleSignIn
 final class Cloud {
     static let shared = Cloud()
 
+    /// The rules look up every written session's deletion marker, and refuse
+    /// a batch that needs more than 20 lookups.
+    static let sessionsPerBatch = 15
+
     struct AccountInfo: Equatable {
         var accountId: String
         var name: String
@@ -431,9 +435,9 @@ final class Cloud {
     /// deletion marker, and one batch may do 20 lookups.
     func putSessions(_ list: [Session]) {
         guard active else { return }
-        for start in stride(from: 0, to: list.count, by: 15) {
+        for start in stride(from: 0, to: list.count, by: Self.sessionsPerBatch) {
             let batch = db.batch()
-            for s in list[start..<min(start + 15, list.count)] {
+            for s in list[start..<min(start + Self.sessionsPerBatch, list.count)] {
                 if let data = try? FirestoreCodec.document(s) { batch.setData(data, forDocument: db.document(path("sessions", FirestoreCodec.docId(s.id)))) }
             }
             batch.commit(completion: logged("sessions"))
@@ -533,7 +537,7 @@ final class Cloud {
     /// refused write fails its whole batch. Returns how many were skipped.
     func replaceData(with b: Backup) async throws -> Int {
         guard active else { return 0 }
-        var ops: [(WriteBatch) -> Void] = []
+        var ops: [(WriteBatch) -> Void] = [], sessionOps: [(WriteBatch) -> Void] = []
         let mirror = LocalStore.shared.backup
         let keepIds = Set(b.sessions.map(\.id)), keepDates = Set(b.health.map(\.date))
         for s in mirror.sessions where !keepIds.contains(s.id) {
@@ -557,7 +561,7 @@ final class Cloud {
                 continue
             }
             let ref = db.document(path("sessions", FirestoreCodec.docId(s.id)))
-            if let data = try? FirestoreCodec.document(s) { ops.append { $0.setData(data, forDocument: ref) } }
+            if let data = try? FirestoreCodec.document(s) { sessionOps.append { $0.setData(data, forDocument: ref) } }
         }
         for h in b.health {
             let ref = db.document(path("health", FirestoreCodec.docId(h.date)))
@@ -567,10 +571,12 @@ final class Cloud {
             let ref = db.document(path("events", FirestoreCodec.eventDocId(e)))
             if let data = try? FirestoreCodec.document(e) { ops.append { $0.setData(data, forDocument: ref) } }
         }
-        for start in stride(from: 0, to: ops.count, by: 450) {
-            let batch = db.batch()
-            ops[start..<min(start + 450, ops.count)].forEach { $0(batch) }
-            try await batch.commit()
+        for (list, size) in [(ops, 450), (sessionOps, Self.sessionsPerBatch)] {
+            for start in stride(from: 0, to: list.count, by: size) {
+                let batch = db.batch()
+                list[start..<min(start + size, list.count)].forEach { $0(batch) }
+                try await batch.commit()
+            }
         }
         return skipped
     }
