@@ -143,6 +143,9 @@ await step('finish → save session → Today shows done', async () => {
   await btn(/finish session/i).scrollIntoViewIfNeeded(); await btn(/finish session/i).click();
   await btn(/save session/i).waitFor(); await btn(/save session/i).click();
   await page.getByRole('img', { name: 'Completed' }).filter({ visible: true }).first().waitFor();
+  // what was really lifted (60 × 8, then 62.5 × 8 twice), not the plan's target
+  await page.getByRole('img', { name: 'Lifted 1.5k kg' }).filter({ visible: true }).first().waitFor();
+  if (await page.getByRole('img', { name: /^Target load/ }).count()) throw new Error('the finished card still shows the target load');
 });
 await step('Log tab lists the session', async () => {
   await tab('Log').click(); await see(/bench press/i);

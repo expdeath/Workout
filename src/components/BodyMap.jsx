@@ -66,13 +66,13 @@ export function ExercisePicture({ name, sessionType, size = 46, done = false }) 
   );
 }
 
-/** What a session works — or, when it isn't about muscles (yoga, a gym
+/** What a session works — or, when it isn't about muscles (a run, yoga, a gym
  *  session only a watch recorded), what it was. */
-export function SessionPicture({ session, height = 120 }) {
+export function SessionPicture({ session, height = 120, color }) {
   const names = (session.plan?.exercises || []).map((e) => e.name);
   return names.length && !musclesOfSession(names).main.length
     ? <ExercisePicture name={names[0]} sessionType={session.plan.sessionType} size={Math.round(height * 0.75)} />
-    : <BodyWorks names={names} height={height} />;
+    : <BodyWorks names={names} height={height} color={color} />;
 }
 
 /** Tap where it's sore or where it hurts. The answer is kept as words

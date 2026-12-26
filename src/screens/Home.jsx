@@ -15,6 +15,7 @@ import {
   deltaPercent,
   projectedLoad,
   averageRPE,
+  doneStats,
   kgShort,
   milestones,
   nextBenchmark,
@@ -25,7 +26,7 @@ import Icon from '../components/Icon';
 import { LineChart, TrainingHeatmap } from '../components/Charts';
 import { TabHeader, ProgressLine, LaunchTile, IconWell, KpiCard, useShell } from '../components/Shell';
 import { Face, Ring, Caption, IconStat, RoundIconButton, HealthChips, InfoButton, Sparkline, effortMood, moodColor } from '../components/Pictures';
-import { BodyWorks, DayBody, ExercisePicture, SessionPicture } from '../components/BodyMap';
+import { DayBody, ExercisePicture, SessionPicture } from '../components/BodyMap';
 import WorkoutCard, { WorkoutBadges } from '../components/WorkoutCard';
 
 const WEEK_MS = 7 * 86400000;
@@ -272,24 +273,41 @@ function GlanceTile({ label, word, value, color, onClick, expanded, children }) 
   );
 }
 
+/** Today's numbers: what's planned, and once it's finished what you really did. */
+function TodayStats({ t, history }) {
+  if (t.finished) {
+    const d = doneStats(t);
+    const round1 = (n) => Math.round(n * 10) / 10;
+    return (
+      <>
+        {d.min > 0 && <IconStat icon="time" value={round1(d.min)} label="Minutes" word="min" />}
+        {d.km > 0 && <IconStat icon="route" value={round1(d.km)} label="Distance" word="km" />}
+        {d.kg > 0 && <IconStat icon="scale" value={`${kgShort(d.kg)} kg`} label="Lifted" word="lifted" />}
+        {d.rpe > 0 && <IconStat icon="effort" value={d.rpe} label="RPE" word="effort" tint={moodColor(effortMood(d.rpe))} />}
+      </>
+    );
+  }
+  const load = projectedLoad(t.plan, history);
+  const rpe = averageRPE(t.plan);
+  return (
+    <>
+      {t.plan.estTimeMin ? <IconStat icon="time" value={t.plan.estTimeMin} label="Minutes" word="min" /> : null}
+      {load > 0 && <IconStat icon="scale" value={`${kgShort(load)} kg`} label="Target load" word="load" />}
+      {rpe && <IconStat icon="effort" value={rpe} label="RPE" word="effort" />}
+    </>
+  );
+}
+
 function PlanCard({ t, history, corner, onOpen }) {
   const p = t.plan;
   const total = t.log.reduce((a, r) => a + r.length, 0);
   const done = t.log.reduce((a, r) => a + r.filter((s) => s.done).length, 0);
-  const load = projectedLoad(p, history);
-  const rpe = averageRPE(p);
   return (
     <WorkoutCard
       name={p.title || p.sessionType}
-      exercises={p.exercises.map((e) => e.name)}
+      session={t}
       color={t.finished ? 'var(--green)' : undefined}
-      badges={
-        <>
-          {p.estTimeMin ? <IconStat icon="time" value={p.estTimeMin} label="Minutes" word="min" /> : null}
-          {load > 0 && <IconStat icon="scale" value={`${kgShort(load)} kg`} label="Target load" word="load" />}
-          {rpe && <IconStat icon="effort" value={rpe} label="RPE" word="effort" />}
-        </>
-      }
+      badges={<TodayStats t={t} history={history} />}
       corner={corner}
       actions={
         t.finished ? (
@@ -458,18 +476,14 @@ function PlanTable({ t, history, onOpen }) {
   const p = t.plan;
   const total = t.log.reduce((a, r) => a + r.length, 0);
   const done = t.log.reduce((a, r) => a + r.filter((s) => s.done).length, 0);
-  const load = projectedLoad(p, history);
-  const rpe = averageRPE(p);
   return (
     <div className="card">
       <div className="row-between" style={{ alignItems: 'flex-start', gap: 16 }}>
-        <BodyWorks names={p.exercises.map((e) => e.name)} height={92} color={t.finished ? 'var(--green)' : undefined} />
+        <SessionPicture session={t} height={92} color={t.finished ? 'var(--green)' : undefined} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="hero-title" style={{ fontSize: 30 }}>{p.title || p.sessionType}</div>
           <div className="stats-wrap" style={{ marginTop: 10 }}>
-            {p.estTimeMin ? <IconStat icon="time" value={p.estTimeMin} label="Minutes" word="min" /> : null}
-            {load > 0 && <IconStat icon="scale" value={`${kgShort(load)} kg`} label="Target load" word="load" />}
-            {rpe && <IconStat icon="effort" value={rpe} label="RPE" word="effort" />}
+            <TodayStats t={t} history={history} />
             <IconStat icon="sets" value={`${done}/${total}`} label="Sets done" word="sets" />
           </div>
         </div>

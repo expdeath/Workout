@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
 import Icon from './Icon';
-import { BodyWorks, ExercisePicture } from './BodyMap';
+import { BodyWorks, ExercisePicture, SessionPicture } from './BodyMap';
 import { Caption, IconStat } from './Pictures';
 
 // A workout as a picture: the muscles it works lit up on a body, its name
 // and a few icons. The iOS twin is WorkoutCard in Components/CoachUI.swift.
 
-/** `exercises`: names, for the picture. `list` (saved exercises) can be
- *  unfolded with the chevron. */
-export default function WorkoutCard({ name, exercises, list = [], color, badges, corner, actions, height = 136, onClick }) {
+/** `exercises`: names, for the picture (or the `session` itself: a run shows
+ *  a runner). `list` (saved exercises) can be unfolded with the chevron. */
+export default function WorkoutCard({ name, exercises, session, list = [], color, badges, corner, actions, height = 136, onClick }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={'card wo-card' + (onClick ? ' card--tappable' : '')} onClick={onClick}>
       <div className="wo-card__row" style={{ minHeight: height }}>
-        <BodyWorks names={exercises} height={height} color={color} />
+        {session ? <SessionPicture session={session} height={height} color={color} /> : <BodyWorks names={exercises} height={height} color={color} />}
         <div className="wo-card__text">
           <div className="wo-card__top">
             <span className="hero-title wo-card__name">{name}</span>
