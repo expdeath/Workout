@@ -162,6 +162,7 @@ export function LineChart({ points, unit = '', color = 'var(--amber)', width: vw
 export function TrainingHeatmap({ days, weeks = 16, cellHeight }) {
   const MS = 86400000;
   const now = new Date();
+  now.setHours(12, 0, 0, 0); // from noon, so a clock change can't repeat or skip a day
   const shift = (now.getDay() + 6) % 7; // Mon=0
   const monday = new Date(now.getTime() - shift * MS);
   const vols = [...days.values()].map((d) => d.volume).filter((v) => v > 0).sort((a, b) => a - b);
