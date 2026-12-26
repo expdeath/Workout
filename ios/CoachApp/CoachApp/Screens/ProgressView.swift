@@ -80,6 +80,7 @@ struct ProgressScreen: View {
                 Text(value).font(Theme.head(26, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
                 if let delta { Text("\(delta >= 0 ? "+" : "−")\(abs(delta))%").font(Theme.head(13, weight: .bold)).foregroundStyle(delta >= 0 ? Theme.green : Theme.red) }
             }
+            Caption(label, size: 12)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -136,7 +137,10 @@ struct ProgressScreen: View {
                     Text("kg").capsLabel(Theme.amberText, size: 15)
                     let d = latest - first
                     Label("\(d >= 0 ? "+" : "")\(Helpers.fmtKg(d))", systemImage: d >= 0 ? "arrow.up.right" : "arrow.down.right").labelStyle(.titleAndIcon).font(Theme.head(16, weight: .bold)).foregroundStyle(d >= 0 ? Theme.green : Theme.red)
-                    if isPR { Image(systemName: "trophy.fill").font(.system(size: 16)).foregroundStyle(Theme.amberText).accessibilityLabel("New PR") }
+                    if isPR {
+                        HStack(spacing: 4) { Image(systemName: "trophy.fill").font(.system(size: 15)); Caption("record", color: Theme.amberText, size: 12.5) }
+                            .foregroundStyle(Theme.amberText).accessibilityElement(children: .ignore).accessibilityLabel("New PR")
+                    }
                 }
                 LineChartView(points: pts.map { ChartPoint(label: RecordsView.shortDate($0.date), value: metric == "e" ? ($0.e ?? $0.w) : $0.w) },
                               unit: "kg", color: Theme.amber, height: 170)

@@ -10,7 +10,7 @@ struct ReadinessBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(color)
+            VStack(spacing: 2) { Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(color); Caption(label) }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Theme.bgInput)

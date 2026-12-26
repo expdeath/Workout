@@ -165,8 +165,9 @@ final class DailyLoopUITests: XCTestCase {
         button("Edit").tap()
         let reps = app.textFields.element(boundBy: 1)
         XCTAssertTrue(reps.waitForExistence(timeout: 5))
-        reps.doubleTap() // select "11" so typing replaces it
-        reps.typeText("12")
+        // delete "11" from its end (a double tap sometimes fails to select it)
+        reps.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        reps.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "12")
         button("Save changes").tap()
         XCTAssertTrue(app.staticTexts["Flat Dumbbell Press: 24kg×12"].waitForExistence(timeout: 5),
                       "card shows: \(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Flat'")).allElementsBoundByIndex.map(\.label))")

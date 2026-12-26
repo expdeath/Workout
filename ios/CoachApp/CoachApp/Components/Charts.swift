@@ -161,3 +161,22 @@ struct HeatLegend: View {
         }
     }
 }
+
+/// A bare trend line for a small tile: no axes, a dot on the latest value.
+struct Sparkline: View {
+    let values: [Double]
+    var color: Color = Theme.green
+
+    var body: some View {
+        GeometryReader { geo in
+            let lo = values.min() ?? 0, span = max((values.max() ?? 0) - lo, 0.001)
+            let w = geo.size.width - 6, h = geo.size.height - 6
+            let pts = values.enumerated().map { i, v in
+                CGPoint(x: 3 + w * CGFloat(i) / CGFloat(max(values.count - 1, 1)), y: 3 + h * (1 - CGFloat((v - lo) / span)))
+            }
+            Path { p in p.addLines(pts) }.stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+            if let last = pts.last { Circle().fill(color).frame(width: 7, height: 7).position(last) }
+        }
+        .accessibilityHidden(true)
+    }
+}

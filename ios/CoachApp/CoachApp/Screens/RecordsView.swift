@@ -8,6 +8,10 @@ struct RecordsView: View {
     @State private var openEx: String?
     @State private var showAll = false
     @State private var share: ShareItems?
+    @State private var scroll = ScrollPosition()
+    /// where each lift's row starts, measured in the scrolled content
+    /// (`ScrollViewReader.scrollTo` did nothing here on iOS 27.3)
+    @State private var rowTops: [String: CGFloat] = [:]
 
     var body: some View {
         let history = appState.history
@@ -22,7 +26,7 @@ struct RecordsView: View {
         let milestones = appState.memo("records-milestones") { Dashboard.milestones(history) }
         let earned = milestones.filter(\.earned).count
 
-        return ScrollViewReader { proxy in ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
 
                 honorRoll(earned: earned, of: milestones.count, records: records.count, history)
@@ -49,7 +53,8 @@ struct RecordsView: View {
                         Text("Log a weight to set one.").font(Theme.body(14)).foregroundStyle(Theme.muted)
                     }
                     ForEach(showAll ? records : Array(records.prefix(6)), id: \.name) { r in
-                        recordRow(r, points: series.first { $0.name == r.name }?.points ?? []).id("pr-\(r.name.lowercased())")
+                        recordRow(r, points: series.first { $0.name == r.name }?.points ?? [])
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("records")).minY } action: { rowTops[r.name.lowercased()] = $0 }
                     }
                 }
 
@@ -69,22 +74,25 @@ struct RecordsView: View {
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
+            .coordinateSpace(.named("records"))
         }
-        // opened from search: open that lift's row and bring it into view
-        .onAppear { showPick(proxy) }
-        .onChange(of: appState.recordPick) { _, _ in showPick(proxy) }
-        }
+        .scrollPosition($scroll)
+        // opened from search or Today: open that lift's row and bring it into view
+        .onAppear { showPick() }
+        .onChange(of: appState.recordPick) { _, _ in showPick() }
         .coachScreen()
         .tabRoot("Records")
         .sheet(item: $share) { RecordsShareSheet(items: $0.items) }
     }
 
-    private func showPick(_ proxy: ScrollViewProxy) {
+    private func showPick() {
         guard let pick = appState.recordPick, Date().timeIntervalSince(pick.at) < 5 else { return }
         openEx = pick.name
         showAll = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            withAnimation { proxy.scrollTo("pr-\(pick.name.lowercased())", anchor: .center) }
+        // after the opened row has its full height
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard let y = rowTops[pick.name.lowercased()] else { return }
+            withAnimation { scroll.scrollTo(y: max(y - 120, 0)) }
         }
     }
 
@@ -123,14 +131,17 @@ struct RecordsView: View {
                     Image(systemName: "trophy.fill").font(.system(size: 28)).foregroundStyle(Theme.amberText)
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("\(earned)/\(total)").font(Theme.head(34, weight: .bold))
-                    IconStat(icon: "medal.fill", value: "\(records)", label: "Personal records", tint: Theme.green, size: 16)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("\(earned)/\(total)").font(Theme.head(34, weight: .bold)).lineLimit(1).fixedSize()
+                        Caption("medals", size: 13)
+                    }
+                    IconStat(icon: "medal.fill", value: "\(records)", label: "Personal records", word: "records", tint: Theme.green, size: 16)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(earned) of \(total) milestones, \(records) personal records")
                 Spacer(minLength: 0)
-                RoundIconButton(icon: "square.and.arrow.up", label: "Share", size: 44) { share = ShareItems(items: [shareText(history)]) }
-                RoundIconButton(icon: "tablecells", label: "Export CSV", size: 44) {
+                RoundIconButton(icon: "square.and.arrow.up", label: "Share", size: 50, word: "Share") { share = ShareItems(items: [shareText(history)]) }
+                RoundIconButton(icon: "tablecells", label: "Export CSV", size: 50, word: "CSV") {
                     if let url = try? recordsCsv(history) { share = ShareItems(items: [url]) }
                 }
             }
@@ -203,6 +214,7 @@ struct StatTile: View {
                 Text(value).font(Theme.head(26, weight: .bold))
                 if !unit.isEmpty { Text(unit).capsLabel(Theme.muted, size: 12) }
             }
+            Caption(label, size: 12)
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)

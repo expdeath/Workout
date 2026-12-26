@@ -68,10 +68,14 @@ struct IconButton: View {
     let icon: String
     let label: String
     var color: Color = Theme.muted
+    var word = ""
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 18, weight: .medium))
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: word.isEmpty ? 18 : 16, weight: .medium))
+                if !word.isEmpty { Caption(word, color: color, size: 10.5) }
+            }
                 .foregroundStyle(color)
                 .frame(width: 40, height: 44)
         }
@@ -177,12 +181,17 @@ struct SegmentedTabs: View {
 struct LaunchTile: View {
     let icon: String
     let label: String
+    /// the word shown under the icon, when `label` is too long for it
+    var word: String? = nil
     var tint: Color = Theme.amberText
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 24, weight: .medium)).foregroundStyle(tint)
-                .frame(maxWidth: .infinity).frame(height: 58)
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 22, weight: .medium)).foregroundStyle(tint).frame(height: 26)
+                Caption(word ?? label, color: Theme.textBody)
+            }
+                .frame(maxWidth: .infinity).frame(height: 62)
             .background(Theme.bgCard)
             .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
             .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
@@ -192,16 +201,20 @@ struct LaunchTile: View {
     }
 }
 
-/// A round glass button with just an icon.
+/// A round glass button: an icon, and its word inside when there is one.
 struct RoundIconButton: View {
     let icon: String
     let label: String
     var size: CGFloat = 46
     var color: Color = Theme.amberText
+    var word = ""
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(color)
+            VStack(spacing: 1) {
+                Image(systemName: icon).font(.system(size: size * (word.isEmpty ? 0.36 : 0.3), weight: .bold)).foregroundStyle(color)
+                if !word.isEmpty { Caption(word, color: Theme.textBody, size: size * 0.19).padding(.horizontal, 3) }
+            }
                 .frame(width: size, height: size)
                 .glassEffect(.regular.interactive(), in: .circle)
                 .contentShape(Circle())
@@ -243,6 +256,7 @@ struct WorkoutCard<Badges: View, Corner: View, Actions: View>: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "list.bullet").font(.system(size: 14, weight: .semibold))
                                     Text("\(list.count)").font(Theme.head(17, weight: .bold))
+                                    Caption("exercises")
                                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0))
                                 }
                                 .foregroundStyle(Theme.muted).frame(height: 40).contentShape(Rectangle())

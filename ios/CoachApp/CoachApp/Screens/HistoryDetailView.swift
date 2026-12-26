@@ -33,7 +33,7 @@ struct HistoryDetailView: View {
                             IconStat(icon: "calendar", value: Helpers.fmtDate(s.date), label: "Date", size: 15)
                             if let m = s.durationMin { IconStat(icon: "clock", value: "\(m) min", label: "Time", size: 15) }
                             if kcal > 0 { IconStat(icon: "bolt.heart.fill", value: "\(kcal.formatted()) cal", label: "Calories, estimated", size: 15) }
-                            if let f = s.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", tint: Face.color(EffortSlider.mood(f.rpe)), size: 15) }
+                            if let f = s.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", word: "effort", tint: Face.color(EffortSlider.mood(f.rpe)), size: 15) }
                         }
                     }
                     .padding(.vertical, 4)

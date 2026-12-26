@@ -178,6 +178,22 @@ struct BodyPair: View {
     }
 }
 
+/// One small figure for a day: the side that shows more of what it works.
+/// No names = a rest day, faded.
+struct DayBody: View {
+    let names: [String]
+    var color: Color = Theme.amber
+
+    private static let frontSpots = Set(BodyFigure.front.compactMap(\.spot))
+
+    var body: some View {
+        let m = MuscleMap.ofSession(names)
+        let onFront = m.main.filter(Self.frontSpots.contains).count
+        BodyFigure(side: m.main.count - onFront > onFront ? .back : .front, lit: BodyFigure.colors(m.main, helps: m.helps, color))
+            .opacity(names.isEmpty ? 0.35 : 1)
+    }
+}
+
 /// Tap where it's sore or where it hurts. The answer is kept as words
 /// ("chest, lower back") — what the web app shows and the coach reads.
 /// Words typed elsewhere that aren't on the picture stay in the answer.

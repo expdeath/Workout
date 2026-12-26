@@ -160,12 +160,12 @@ private struct TabRootChrome: ViewModifier {
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { appState.sheet = .search } label: { Image(systemName: "magnifyingglass") }
+                    Button { appState.sheet = .search } label: { BarIcon(icon: "magnifyingglass", word: "Search") }
                         .accessibilityLabel("Search")
-                    Button { appState.openCoach() } label: { Image(systemName: "bubble.left") }
+                    Button { appState.openCoach() } label: { BarIcon(icon: "bubble.left", word: "Coach") }
                         .accessibilityLabel("Ask the coach")
                     Button { appState.sheet = .notifications } label: {
-                        Image(systemName: appState.unreadNotifications > 0 ? "bell.badge" : "bell")
+                        BarIcon(icon: appState.unreadNotifications > 0 ? "bell.badge" : "bell", word: "Alerts")
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(Theme.amber, Theme.text)
                     }

@@ -130,11 +130,11 @@ struct WorkoutView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(p.sessionType.uppercased())
                     .font(Theme.head(40, weight: .bold)).foregroundStyle(Theme.amber).lineLimit(2).minimumScaleFactor(0.6)
-                HStack(spacing: 14) {
-                    IconStat(icon: "heart.fill", value: "\(score)", label: "Recovery", tint: scoreColor(score), color: scoreColor(score), size: 17)
-                    if p.estTimeMin > 0 { IconStat(icon: "clock", value: "\(p.estTimeMin)", label: "Minutes", size: 17) }
+                HStack(spacing: 11) {
+                    IconStat(icon: "heart.fill", value: "\(score)", label: "Recovery", word: "recovery", tint: scoreColor(score), color: scoreColor(score), size: 15)
+                    if p.estTimeMin > 0 { IconStat(icon: "clock", value: "\(p.estTimeMin)", label: "Minutes", word: "min", size: 15) }
                     if !p.reasoning.isEmpty {
-                        InfoButton(text: p.reasoning, label: "Why this session", icon: "brain.head.profile", color: Theme.amberText)
+                        InfoButton(text: p.reasoning, label: "Why this session", icon: "brain.head.profile", color: Theme.amberText, word: "why")
                     }
                 }
             }
@@ -170,9 +170,9 @@ struct WorkoutView: View {
                 .animation(.snappy, value: done)
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
-            Button { appState.openCoach() } label: { Image(systemName: "bubble.left") }
+            Button { appState.openCoach() } label: { BarIcon(icon: "bubble.left", word: "Coach") }
                 .accessibilityLabel("Ask the coach")
-            Button { withAnimation(.snappy) { confirmCancel = confirmCancel == "top" ? nil : "top" } } label: { Image(systemName: "xmark") }
+            Button { withAnimation(.snappy) { confirmCancel = confirmCancel == "top" ? nil : "top" } } label: { BarIcon(icon: "xmark", word: "Cancel") }
                 .accessibilityLabel("Cancel this session")
         }
     }
@@ -238,6 +238,7 @@ struct WorkoutView: View {
                     HStack(spacing: 8) { // the two are done back to back
                         Rectangle().fill(Theme.border).frame(height: 1)
                         Image(systemName: "link").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.green)
+                        Caption("superset", color: Theme.green)
                         Rectangle().fill(Theme.border).frame(height: 1)
                     }
                     .padding(.vertical, 4)
@@ -326,15 +327,15 @@ struct WorkoutView: View {
                             .background(Theme.amberBg).clipShape(Capsule())
                             .accessibilityElement(children: .ignore).accessibilityLabel("Try \(tryWeight)")
                         }
-                        if !ex.rest.isEmpty, Int(ex.rest.prefix(while: \.isNumber)) != 0 { IconStat(icon: Icon.rest, value: ex.rest, label: "Rest") }
-                        if !ex.rpe.isEmpty { IconStat(icon: Icon.effort, value: ex.rpe, label: "RPE") }
+                        if !ex.rest.isEmpty, Int(ex.rest.prefix(while: \.isNumber)) != 0 { IconStat(icon: Icon.rest, value: ex.rest, label: "Rest", word: "rest") }
+                        if !ex.rpe.isEmpty { IconStat(icon: Icon.effort, value: ex.rpe, label: "RPE", word: "effort") }
                         if let target = m.plateTarget {
-                            smallIcon("scalemass", on: platesFor == m.exI, label: "Plate breakdown for \(Helpers.fmtKg(target))kg") {
+                            smallIcon("scalemass", "plates", on: platesFor == m.exI, label: "Plate breakdown for \(Helpers.fmtKg(target))kg") {
                                 platesFor = platesFor == m.exI ? nil : m.exI
                             }
                         }
                         if hasTip {
-                            smallIcon("info.circle", on: tips.contains(m.exI), label: "Tip for \(ex.name)") {
+                            smallIcon("info.circle", "tips", on: tips.contains(m.exI), label: "Tip for \(ex.name)") {
                                 if tips.contains(m.exI) { tips.remove(m.exI) } else { tips.insert(m.exI) }
                             }
                         }
@@ -361,10 +362,13 @@ struct WorkoutView: View {
         }
     }
 
-    private func smallIcon(_ icon: String, on: Bool, label: String, _ action: @escaping () -> Void) -> some View {
+    private func smallIcon(_ icon: String, _ word: String, on: Bool, label: String, _ action: @escaping () -> Void) -> some View {
         Button { withAnimation(.snappy(duration: 0.2)) { action() } } label: {
-            Image(systemName: icon).font(.system(size: 16, weight: .medium)).foregroundStyle(on ? Theme.amber : Theme.muted)
-                .frame(width: 26, height: 24).contentShape(Rectangle())
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(on ? Theme.amber : Theme.muted)
+                Caption(word, color: on ? Theme.amber : Theme.muted, size: 12)
+            }
+                .frame(height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

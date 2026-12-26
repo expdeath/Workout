@@ -73,7 +73,7 @@ struct HistoryView: View {
         HStack(alignment: .center) {
             Text(weekStart.formatted(.dateTime.month(.wide).year())).capsLabel(Theme.amberText, size: 15)
             Spacer()
-            RoundIconButton(icon: "plus", label: "Add past workout", size: 42) { appState.screen = .addPast }
+            RoundIconButton(icon: "plus", label: "Add past workout", size: 48, word: "Add") { appState.screen = .addPast }
         }
     }
 
@@ -81,7 +81,10 @@ struct HistoryView: View {
         let on = filter == v
         return Button { filter = v } label: {
             Group {
-                if let icon { Image(systemName: icon).font(.system(size: 14, weight: .bold)) } else { Text(label).capsLabel(on ? Theme.onAmber : Theme.textBody, size: 13) }
+                HStack(spacing: 6) {
+                    if let icon { Image(systemName: icon).font(.system(size: 13, weight: .bold)) }
+                    Text(label).capsLabel(on ? Theme.onAmber : Theme.textBody, size: 13)
+                }
             }
             .foregroundStyle(on ? Theme.onAmber : Theme.textBody)
             .frame(minWidth: 30).frame(height: 32).padding(.horizontal, 10)
@@ -136,6 +139,7 @@ struct HistoryView: View {
             Image(systemName: hit ? "checkmark.seal.fill" : "target").font(.system(size: 19, weight: .semibold)).foregroundStyle(hit ? Theme.green : Theme.amberText)
             ProgressLine(fraction: Double(done) / Double(max(target, 1)), color: hit ? Theme.green : Theme.amber, height: 7)
             Text("\(done)/\(target)").font(Theme.head(18, weight: .bold)).foregroundStyle(hit ? Theme.green : Theme.text)
+            Caption("this week")
         }
         .padding(.horizontal, 4).padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
@@ -194,9 +198,9 @@ struct HistoryView: View {
             cardHeader(h, open: open)
             Wrap(spacing: 16, lineSpacing: 6) {
                 if let m = h.durationMin { IconStat(icon: "clock", value: "\(m) min", label: "Time") }
-                IconStat(icon: Icon.volume, value: "\(Stats.sessionVolume(h).formatted()) kg", label: "Volume")
-                IconStat(icon: Icon.sets, value: "\(sets.count)", label: "Sets")
-                if let f = h.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", tint: Face.color(EffortSlider.mood(f.rpe))) }
+                IconStat(icon: Icon.volume, value: "\(Stats.sessionVolume(h).formatted()) kg", label: "Volume", word: "lifted")
+                IconStat(icon: Icon.sets, value: "\(sets.count)", label: "Sets", word: "sets")
+                if let f = h.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", word: "effort", tint: Face.color(EffortSlider.mood(f.rpe))) }
             }
             if open {
                 ForEach(Array(h.plan.exercises.enumerated()), id: \.offset) { exI, ex in
@@ -248,7 +252,7 @@ struct HistoryView: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(km > 0 ? "\(Helpers.fmtKg(km)) km" : "\(Helpers.fmtKg(min)) min").font(Theme.head(20, weight: .bold))
-                    if let f = h.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", tint: Face.color(EffortSlider.mood(f.rpe))) }
+                    if let f = h.fin { IconStat(icon: Icon.effort, value: "\(f.rpe)", label: "RPE", word: "effort", tint: Face.color(EffortSlider.mood(f.rpe))) }
                 }
                 Button { sheet = SheetState(id: h.id) } label: {
                     Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.muted)

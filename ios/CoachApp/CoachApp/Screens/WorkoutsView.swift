@@ -124,7 +124,7 @@ struct WorkoutsView: View {
             .accessibilityLabel("Options for \(w.name)")
         } actions: {
             if !w.isAddOn {
-                RoundIconButton(icon: "play.fill", label: "Start \(w.name)", size: 52) { Task { await appState.startSavedWorkout(w.id) } }
+                RoundIconButton(icon: "play.fill", label: "Start \(w.name)", size: 52, word: "Start") { Task { await appState.startSavedWorkout(w.id) } }
             }
         }
         .contentShape(Rectangle())
@@ -196,8 +196,12 @@ struct WorkoutBadges: View {
                 IconStat(icon: "person.fill", value: w.trainer.isEmpty ? "Trainer" : w.trainer, label: "Trainer", tint: Theme.green)
             }
             if !w.isAddOn {
-                Image(systemName: w.adapt ? "wand.and.stars" : "lock.fill").font(.system(size: 14, weight: .semibold))
+                HStack(spacing: 4) {
+                    Image(systemName: w.adapt ? "wand.and.stars" : "lock.fill").font(.system(size: 13, weight: .semibold))
+                    Caption(w.adapt ? "adapts" : "fixed", color: w.adapt ? Theme.amberText : Theme.muted, size: 12)
+                }
                     .foregroundStyle(w.adapt ? Theme.amberText : Theme.muted)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(w.adapt ? "The coach adapts it" : "Kept exactly as written")
             }
         }
@@ -233,7 +237,7 @@ struct WeekPlan: View {
                 let a = all.filter { $0.isAddOn && ($0.days.isEmpty || $0.days.contains(d)) }
                 VStack(spacing: 6) {
                     Text(Workouts.weekdays[d].prefix(1)).capsLabel(d == today ? Theme.amberText : Theme.muted, size: 12)
-                    dayBody(s)
+                    DayBody(names: s.flatMap { $0.exercises.map(\.name) }).frame(height: 68)
                     Circle().fill(a.isEmpty ? .clear : Theme.green).frame(width: 6, height: 6)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -247,14 +251,6 @@ struct WeekPlan: View {
         .background(Theme.bgCard)
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
-    }
-
-    /// The side that shows more of what the day works.
-    private func dayBody(_ sessions: [SavedWorkout]) -> some View {
-        let m = MuscleMap.ofSession(sessions.flatMap { $0.exercises.map(\.name) })
-        let front = Set(BodyFigure.front.compactMap(\.spot))
-        let side: BodyFigure.Side = m.main.filter { !front.contains($0) }.count > m.main.filter(front.contains).count ? .back : .front
-        return BodyFigure(side: side, lit: BodyFigure.colors(m.main, helps: m.helps)).frame(height: 68).opacity(sessions.isEmpty ? 0.35 : 1)
     }
 }
 

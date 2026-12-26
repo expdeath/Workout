@@ -56,12 +56,38 @@ struct Ring<Content: View>: View {
     }
 }
 
-/// A number with a picture instead of a word: ⏱ 55. VoiceOver still says
-/// what it is.
+/// The one small word that names an icon.
+struct Caption: View {
+    let word: String
+    var color: Color = Theme.muted
+    var size: CGFloat = 11.5
+    init(_ word: String, color: Color = Theme.muted, size: CGFloat = 11.5) { self.word = word; self.color = color; self.size = size }
+    var body: some View {
+        Text(word).font(Theme.meta(size, weight: .medium)).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+    }
+}
+
+/// An icon with its word under it, for the glass bar at the top.
+struct BarIcon: View {
+    let icon: String
+    let word: String
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(systemName: icon).font(.system(size: 16, weight: .medium)).frame(height: 19)
+            Text(word).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Theme.textBody)
+        }
+        .fixedSize()
+    }
+}
+
+/// A number with a picture and a small word: ⏱ 55 min. VoiceOver says the
+/// full `label`.
 struct IconStat: View {
     let icon: String
     let value: String
     let label: String
+    /// shown after the value; empty when the value explains itself
+    var word = ""
     var tint: Color = Theme.muted
     var color: Color = Theme.textBody
     var size: CGFloat = 14
@@ -70,6 +96,7 @@ struct IconStat: View {
         HStack(spacing: size * 0.32) {
             Image(systemName: icon).font(.system(size: size * 0.92, weight: .semibold)).foregroundStyle(tint)
             Text(value).font(Theme.meta(size, weight: .medium)).foregroundStyle(color).lineLimit(1)
+            if !word.isEmpty { Caption(word, size: size * 0.86) }
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
@@ -85,12 +112,17 @@ struct InfoButton: View {
     var label = "What's this?"
     var icon = "info.circle"
     var color: Color = Theme.muted
+    var word = ""
     @State private var open = false
 
     var body: some View {
         Button { open = true } label: {
-            Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(color)
-                .frame(width: 32, height: 32).contentShape(Rectangle())
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(color)
+                if !word.isEmpty { Caption(word, color: color, size: 13) }
+            }
+                .fixedSize()
+                .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -179,8 +211,11 @@ struct FaceChoice: View {
             ForEach(options, id: \.value) { o in
                 let on = value == o.value, tint = Face.color(o.mood)
                 Button { value = o.value } label: {
-                    Face(mood: o.mood, size: 32, color: on ? tint : Theme.dim)
-                        .frame(maxWidth: .infinity).padding(.vertical, 9)
+                    VStack(spacing: 4) {
+                        Face(mood: o.mood, size: 30, color: on ? tint : Theme.dim)
+                        Caption(o.value, color: on ? tint : Theme.muted)
+                    }
+                        .frame(maxWidth: .infinity).padding(.vertical, 7)
                         .background(on ? tint.opacity(0.14) : Theme.bgPill)
                         .overlay(RoundedRectangle(cornerRadius: Theme.radiusSm).stroke(on ? tint : .clear))
                         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
@@ -193,7 +228,7 @@ struct FaceChoice: View {
     }
 }
 
-/// Choices as pictures; the chosen one's name is the only word shown.
+/// Choices as pictures, each with its word.
 struct IconChoice: View {
     let options: [(value: String, label: String, icon: String)]
     @Binding var value: String
@@ -203,9 +238,12 @@ struct IconChoice: View {
             ForEach(options, id: \.value) { o in
                 let on = value == o.value
                 Button { value = o.value } label: {
-                    Image(systemName: o.icon).font(.system(size: 19, weight: .medium))
+                    VStack(spacing: 3) {
+                        Image(systemName: o.icon).font(.system(size: 18, weight: .medium)).frame(height: 22)
+                        Caption(o.label, color: on ? Theme.amberText : Theme.muted, size: 10.5)
+                    }
                         .foregroundStyle(on ? Theme.amberText : Theme.muted)
-                        .frame(maxWidth: .infinity).frame(height: 46)
+                        .padding(.horizontal, 2).frame(maxWidth: .infinity).frame(height: 52)
                         .background(on ? Theme.amberBg : Theme.bgPill)
                         .overlay(RoundedRectangle(cornerRadius: Theme.radiusSm).stroke(on ? Theme.amber : .clear))
                         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
@@ -227,7 +265,7 @@ struct EffortSlider: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Face(mood: Self.mood(rpe), size: 46)
+            VStack(spacing: 4) { Face(mood: Self.mood(rpe), size: 44); Caption("Effort") }
             Slider(value: Binding(get: { Double(rpe) }, set: { rpe = Int($0) }), in: 1...10, step: 1)
                 .tint(Face.color(Self.mood(rpe)))
                 .accessibilityLabel("Effort")
@@ -264,25 +302,25 @@ struct HealthChips: View {
     var body: some View {
         let n = Stats.parseHealthNumbers(text)
         let round: (Double) -> String = { Helpers.fmtKg(($0 * 10).rounded() / 10) }
-        let all: [(String, String, String)] = [
-            n.sleepH.map { ("bed.double.fill", "\(round($0)) h", "Sleep") },
-            n.hrv.map { ("waveform.path.ecg", "\(round($0)) ms", "HRV") },
-            n.rhr.map { ("heart.fill", "\(Int($0.rounded()))", "Resting heart rate") },
-            n.steps.map { ("shoeprints.fill", Int($0).formatted(), "Steps") },
-            n.kcal.map { ("bolt.heart.fill", "\(Int($0.rounded())) cal", "Active calories") },
-            n.exerciseMin.map { ("figure.run", "\(Int($0.rounded())) min", "Exercise") },
-            n.distKm.map { ("point.bottomleft.forward.to.point.topright.scurvepath", "\(round($0)) km", "Distance") },
-            n.vo2max.map { ("lungs.fill", round($0), "VO2 max") },
-            n.spo2.map { ("drop.fill", "\(round($0))%", "Blood oxygen") },
-            n.respRate.map { ("wind", "\(round($0))/min", "Breathing rate") },
-            n.wristC.map { ("thermometer.medium", "\(round($0))°", "Wrist temperature") },
+        let all: [(String, String, String, String)] = [
+            n.sleepH.map { ("bed.double.fill", "\(round($0)) h", "Sleep", "sleep") },
+            n.hrv.map { ("waveform.path.ecg", "\(round($0)) ms", "HRV", "HRV") },
+            n.rhr.map { ("heart.fill", "\(Int($0.rounded()))", "Resting heart rate", "resting") },
+            n.steps.map { ("shoeprints.fill", Int($0).formatted(), "Steps", "steps") },
+            n.kcal.map { ("bolt.heart.fill", "\(Int($0.rounded())) cal", "Active calories", "active") },
+            n.exerciseMin.map { ("figure.run", "\(Int($0.rounded())) min", "Exercise", "exercise") },
+            n.distKm.map { ("point.bottomleft.forward.to.point.topright.scurvepath", "\(round($0)) km", "Distance", "distance") },
+            n.vo2max.map { ("lungs.fill", round($0), "VO2 max", "VO2") },
+            n.spo2.map { ("drop.fill", "\(round($0))%", "Blood oxygen", "oxygen") },
+            n.respRate.map { ("wind", "\(round($0))/min", "Breathing rate", "breaths") },
+            n.wristC.map { ("thermometer.medium", "\(round($0))°", "Wrist temperature", "wrist") },
         ].compactMap { $0 }
         if all.isEmpty {
             // words it can't read as numbers still reach the coach: show them
             Text(text).font(Theme.meta(13)).foregroundStyle(Theme.muted).lineLimit(2)
         } else {
             Wrap(spacing: 12, lineSpacing: 7) {
-                ForEach(all, id: \.2) { icon, value, label in IconStat(icon: icon, value: value, label: label, tint: Theme.green) }
+                ForEach(all, id: \.2) { icon, value, label, word in IconStat(icon: icon, value: value, label: label, word: word, tint: Theme.green) }
             }
         }
     }

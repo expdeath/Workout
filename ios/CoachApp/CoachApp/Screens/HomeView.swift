@@ -41,7 +41,7 @@ struct HomeView: View {
         let readiness = appState.memo("home-readiness|\(healthKey)") { Dashboard.readiness(appState.history, health) }
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 11) {
                 VStack(spacing: 8) {
                     glance(readiness, sessions: week.thisWeek, target: target, streak: week.streak, kcal: kcal)
                     if let r = readiness, isNoteOpen(r) { note(r) }
@@ -49,11 +49,13 @@ struct HomeView: View {
                 HStack(spacing: 10) {
                     startButton
                     if !inProgress {
-                        RoundIconButton(icon: "forward.fill", label: "Quick start, skipping the check-in", size: 56) { quickStart() }
+                        RoundIconButton(icon: "forward.fill", label: "Quick start, skipping the check-in", size: 56, word: "Quick") { quickStart() }
                     }
                 }
                 activities
                 focus
+                weekStrip
+                highlights
                 if showMonthly, let r = appState.monthlyReport { review("Monthly report", icon: "calendar", count: r.sum.count, text: r.text) }
                 if showReview, let r = appState.weeklyReview { review("Weekly review", icon: "text.magnifyingglass", count: r.count, text: r.text) }
                 // sync status lives in Settings; Today only speaks up when it fails
@@ -81,31 +83,32 @@ struct HomeView: View {
         HStack(spacing: 8) {
             if let r {
                 Button { withAnimation(.snappy(duration: 0.25)) { setNote(r, open: !isNoteOpen(r)) } } label: {
-                    glanceTile(r.label, "Recovery", color: tone(r.tone)) { Face(mood: mood(r.tone), size: 40) }
+                    glanceTile(r.label, "Recovery", "Recovery", color: tone(r.tone)) { Face(mood: mood(r.tone), size: 40) }
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Shows why")
             }
-            glanceTile("\(sessions)/\(target)", "Sessions this week", color: sessions >= target ? Theme.green : Theme.text) {
+            glanceTile("\(sessions)/\(target)", "Sessions this week", "This week", color: sessions >= target ? Theme.green : Theme.text) {
                 Ring(fraction: Double(sessions) / Double(max(target, 1)), color: sessions >= target ? Theme.green : Theme.amber, size: 42) {
                     Image(systemName: "dumbbell.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(sessions >= target ? Theme.green : Theme.amberText)
                 }
             }
-            glanceTile("\(streak) wk", "Streak", color: Theme.text) {
+            glanceTile("\(streak) wk", "Streak", "Streak", color: Theme.text) {
                 Image(systemName: "flame.fill").font(.system(size: 28)).foregroundStyle(streak > 0 ? Theme.amber : Theme.dim)
             }
-            glanceTile(kcal >= 10000 ? "\(kcal / 1000)k cal" : "\(kcal) cal", "Active calories this week", color: Theme.text) {
+            glanceTile(kcal >= 10000 ? "\(kcal / 1000)k" : "\(kcal)", "Active calories this week", "Calories", color: Theme.text) {
                 Image(systemName: "bolt.heart.fill").font(.system(size: 26)).foregroundStyle(kcal > 0 ? Theme.green : Theme.dim)
             }
         }
     }
 
-    private func glanceTile(_ value: String, _ label: String, color: Color, @ViewBuilder _ picture: () -> some View) -> some View {
-        VStack(spacing: 6) {
-            picture().frame(height: 42)
+    private func glanceTile(_ value: String, _ label: String, _ word: String, color: Color, @ViewBuilder _ picture: () -> some View) -> some View {
+        VStack(spacing: 3) {
+            picture().frame(height: 42).padding(.bottom, 2)
             Text(value).font(Theme.head(17, weight: .bold)).tracking(0.4).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.7)
+            Caption(word)
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 12).padding(.horizontal, 4)
+        .frame(maxWidth: .infinity).padding(.vertical, 9).padding(.horizontal, 4)
         .background(Theme.bgCard)
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
@@ -170,7 +173,7 @@ struct HomeView: View {
             ForEach([("run", "figure.run", "Run"), ("cycle", "figure.outdoor.cycle", "Ride"), ("walk", "figure.walk", "Walk"), ("hike", "figure.hiking", "Hike")], id: \.0) { kind, icon, label in
                 LaunchTile(icon: icon, label: label, tint: Theme.green) { quickCardioKind = kind }
             }
-            LaunchTile(icon: "plus", label: "Log a past workout") { appState.screen = .addPast }
+            LaunchTile(icon: "plus", label: "Log a past workout", word: "Log past") { appState.screen = .addPast }
         }
     }
 
@@ -184,7 +187,15 @@ struct HomeView: View {
     }
 
     private var libraryButton: some View {
-        IconButton(icon: "square.grid.2x2", label: "My workouts") { appState.openWorkouts(from: .home) }
+        Button { appState.openWorkouts(from: .home) } label: {
+            VStack(spacing: 3) {
+                Image(systemName: "square.grid.2x2").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.muted)
+                Caption("Library", size: 10.5)
+            }
+            .frame(width: 46, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("My workouts")
     }
 
     private func planCard(_ t: Session) -> some View {
@@ -194,9 +205,9 @@ struct HomeView: View {
         let load = Dashboard.projectedLoad(p, appState.history)
         return WorkoutCard(name: p.title.isEmpty ? p.sessionType : p.title, exercises: p.exercises.map(\.name),
                            color: t.finished ? Theme.green : Theme.amber) {
-            if p.estTimeMin > 0 { IconStat(icon: "clock", value: "\(p.estTimeMin)", label: "Minutes") }
-            if load > 0 { IconStat(icon: "scalemass", value: "\(Self.kgShort(load)) kg", label: "Target load") }
-            if let rpe = Dashboard.averageRPE(p) { IconStat(icon: Icon.effort, value: Helpers.fmtKg(rpe), label: "RPE") }
+            if p.estTimeMin > 0 { IconStat(icon: "clock", value: "\(p.estTimeMin)", label: "Minutes", word: "min") }
+            if load > 0 { IconStat(icon: "scalemass", value: "\(Self.kgShort(load)) kg", label: "Target load", word: "load") }
+            if let rpe = Dashboard.averageRPE(p) { IconStat(icon: Icon.effort, value: Helpers.fmtKg(rpe), label: "RPE", word: "effort") }
         } corner: {
             libraryButton
         } actions: {
@@ -205,7 +216,7 @@ struct HomeView: View {
                     .accessibilityElement().accessibilityLabel("Completed").accessibilityAddTraits(.isStaticText)
             } else {
                 Ring(fraction: total > 0 ? Double(done) / Double(total) : 0, size: 60, line: 4) {
-                    RoundIconButton(icon: "play.fill", label: done > 0 ? "Resume, \(done) of \(total) sets done" : "Open today's workout", size: 48) { appState.screen = .workout }
+                    RoundIconButton(icon: "play.fill", label: done > 0 ? "Resume, \(done) of \(total) sets done" : "Open today's workout", size: 48, word: "Open") { appState.screen = .workout }
                 }
             }
         }
@@ -226,7 +237,7 @@ struct HomeView: View {
         } corner: {
             libraryButton
         } actions: {
-            RoundIconButton(icon: "play.fill", label: "Start \(w.name)", size: 52) { Task { await appState.startSavedWorkout(w.id) } }
+            RoundIconButton(icon: "play.fill", label: "Start \(w.name)", size: 52, word: "Start") { Task { await appState.startSavedWorkout(w.id) } }
         }
     }
 
@@ -243,6 +254,130 @@ struct HomeView: View {
         } corner: {
             libraryButton
         } actions: { EmptyView() }
+    }
+
+    // MARK: This week, day by day
+
+    /// Mon–Sun: green is what you trained, amber what's planned from today
+    /// on. A trained day opens its session, a planned one your workouts.
+    @ViewBuilder
+    private var weekStrip: some View {
+        let _ = appState.stateTick
+        let saved = Workouts.list()
+        if !appState.history.isEmpty || saved.contains(where: { !$0.isAddOn && !$0.days.isEmpty }) {
+            let today = Helpers.todayStr()
+            let monday = Helpers.noonDate(Stats.mondayOf(today)) ?? Date()
+            HStack(alignment: .top, spacing: 2) {
+                ForEach(0..<7, id: \.self) { i in
+                    let date = Calendar.current.date(byAdding: .day, value: i, to: monday) ?? monday
+                    let iso = Helpers.isoDay.string(from: date)
+                    weekDay(date, isToday: iso == today, trained: appState.history.filter { $0.date == iso },
+                            planned: iso >= today ? Workouts.scheduledFor(iso, saved).sessions : [])
+                }
+            }
+            .padding(6)
+            .background(Theme.bgCard)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+        }
+    }
+
+    private func weekDay(_ date: Date, isToday: Bool, trained: [Session], planned: [SavedWorkout]) -> some View {
+        let done = !trained.isEmpty
+        let names = done ? trained.flatMap { $0.plan.exercises.map(\.name) } : planned.flatMap { $0.exercises.map(\.name) }
+        let color = done ? Theme.green : Theme.amber
+        let what = done ? "trained " + trained.map(\.plan.sessionType).joined(separator: ", ")
+            : planned.isEmpty ? "nothing planned" : "planned " + planned.map(\.name).joined(separator: ", ")
+        return Button {
+            if let s = trained.last { appState.detailSession = s; appState.screen = .historyDetail }
+            else { appState.openWorkouts(from: .home) }
+        } label: {
+            VStack(spacing: 6) {
+                Text(date.formatted(.dateTime.weekday(.narrow))).capsLabel(isToday ? Theme.amberText : Theme.muted, size: 12)
+                Group {
+                    if !names.isEmpty, MuscleMap.ofSession(names).main.isEmpty {
+                        // a run or a stretch lights no muscles: show the activity
+                        Image(systemName: ExercisePicture.figure(names[0], trained.first?.plan.sessionType))
+                            .font(.system(size: 24, weight: .medium)).foregroundStyle(color)
+                    } else {
+                        DayBody(names: names, color: color)
+                    }
+                }
+                .frame(height: 56)
+                Caption(done ? (trained.last?.plan.sessionType ?? "") : planned.first?.name ?? (date < Date() || isToday ? "–" : "Rest"),
+                        color: done ? Theme.green : planned.isEmpty ? Theme.dim : Theme.amberText, size: 10.5)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 6)
+            .background(isToday ? Theme.amberBg : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSm))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(names.isEmpty)
+        .accessibilityLabel("\(date.formatted(.dateTime.weekday(.wide))): \(what)")
+    }
+
+    // MARK: Highlights
+
+    /// The lift that went up most in the last 30 days, and the milestone
+    /// closest to done. Each opens its place in Records.
+    @ViewBuilder
+    private var highlights: some View {
+        let best = appState.memo("home-best|\(Helpers.todayStr())") { () -> (lift: Stats.ProgressionEntry, trend: [Double])? in
+            guard let p = Stats.progressions(appState.history, days: 30).first else { return nil }
+            let points = Stats.exerciseSeries(appState.history).first { $0.name == p.name }?.points ?? []
+            return (p, points.suffix(12).map(\.w))
+        }
+        let next = appState.memo("home-next") { Dashboard.nextBenchmark(appState.history) }
+        if !appState.history.isEmpty, best != nil || next != nil {
+            HStack(spacing: 8) {
+                if let best {
+                    let gain = "+\(Helpers.fmtKg(best.lift.to - best.lift.from)) kg"
+                    highlight("\(best.lift.name): up \(gain) in 30 days") {
+                        appState.openRecord(best.lift.name)
+                    } content: {
+                        HStack(spacing: 10) {
+                            ExercisePicture(name: best.lift.name, size: 46)
+                            Sparkline(values: best.trend).frame(height: 40)
+                        }
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text(gain).font(Theme.head(20, weight: .bold)).foregroundStyle(Theme.green)
+                            Caption("in 30 days")
+                        }
+                        Text(best.lift.name).font(Theme.meta(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                }
+                if let next {
+                    highlight("Next milestone, \(next.title): \(next.value) of \(next.goal)") { appState.screen = .records } content: {
+                        let ring = Ring(fraction: Double(next.value) / Double(max(next.goal, 1)), size: 46) {
+                            Image(systemName: next.icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.amberText)
+                        }
+                        let count = Text("\(next.value)/\(next.goal)").font(Theme.head(20, weight: .bold)).foregroundStyle(Theme.amberText)
+                        let title = Text(next.title).font(Theme.meta(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                        if best != nil {
+                            HStack(spacing: 10) { ring; Caption("Next medal", size: 13) }
+                            count; title
+                        } else { // on its own: one line across
+                            HStack(spacing: 12) { ring; title; Spacer(minLength: 0); count }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func highlight(_ spoken: String, action: @escaping () -> Void, @ViewBuilder content: () -> some View) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) { content() }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.bgCard)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.border))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(spoken)
     }
 
     /// 12400 → "12.4k"
@@ -295,7 +430,7 @@ struct HomeView: View {
                     IconWell(icon: icon)
                     Text(title).font(Theme.body(16, weight: .medium)).foregroundStyle(Theme.text)
                     Spacer(minLength: 4)
-                    IconStat(icon: "dumbbell.fill", value: "\(count)", label: "Sessions")
+                    IconStat(icon: "dumbbell.fill", value: "\(count)", label: "Sessions", word: "sessions")
                     Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.dim)
                         .rotationEffect(.degrees(open ? 180 : 0))
                 }

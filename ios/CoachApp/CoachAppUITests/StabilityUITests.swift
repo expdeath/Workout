@@ -278,6 +278,30 @@ final class StabilityUITests: XCTestCase {
         }
     }
 
+    /// Today's week strip and highlight tiles open what they show.
+    func testTodayWeekAndHighlights() {
+        launch()
+        func starting(_ s: String, _ p: String = "CONTAINS") -> XCUIElement { app.buttons.matching(NSPredicate(format: "label \(p) %@", s)).firstMatch }
+        let planned = starting(": planned ")
+        XCTAssertTrue(planned.waitForExistence(timeout: 15), "today's workout is on the strip")
+        scrollTo(planned); planned.tap()
+        XCTAssertTrue(starting("Options for Upper A").waitForExistence(timeout: 5), "a planned day opens My workouts")
+        app.navigationBars.buttons.firstMatch.tap() // back; its name differs between iOS versions
+        let lift = starting(" in 30 days")
+        XCTAssertTrue(lift.waitForExistence(timeout: 5)); scrollTo(lift); lift.tap()
+let oneRM = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1RM'")).firstMatch
+        XCTAssertTrue(oneRM.waitForExistence(timeout: 5), "the lift opens in Records")
+        sleep(2)
+        XCTAssertLessThan(oneRM.frame.maxY, app.tabBars.firstMatch.frame.minY, "and is in view, not behind the tab bar")
+        app.tabBars.buttons["Today"].tap()
+        let day = starting(": trained ")
+        if day.waitForExistence(timeout: 3) { // none yet on a Monday
+            scrollTo(day); day.tap()
+            XCTAssertTrue(app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'Ask about'")).firstMatch.waitForExistence(timeout: 5), "a trained day opens its session")
+        }
+        assertAlive("Today's shortcuts")
+    }
+
     /// Random taps, swipes and typing for `COACH_MONKEY_SECONDS` (default 40).
     func testRandomTapping() {
         let env = ProcessInfo.processInfo.environment

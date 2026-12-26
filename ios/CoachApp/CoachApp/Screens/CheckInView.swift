@@ -50,7 +50,7 @@ struct CheckInView: View {
         .pushedTitle("Check-in")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { appState.openWorkouts(from: .checkIn) } label: { Image(systemName: "square.grid.2x2") }
+                Button { appState.openWorkouts(from: .checkIn) } label: { BarIcon(icon: "square.grid.2x2", word: "Library") }
                     .accessibilityLabel("My workouts")
             }
         }
@@ -173,8 +173,8 @@ struct CheckInView: View {
     }
 
     private static let focuses: [(value: String, label: String, icon: String)] = [
-        ("", "Coach's call", "brain.head.profile"), ("lift", "Lift", "dumbbell.fill"), ("cardio", "Cardio", "figure.run"),
-        ("core", "Core", "figure.core.training"), ("stretch", "Stretch", "figure.flexibility"), ("surprise", "Surprise me", "dice.fill"),
+        ("", "Auto", "brain.head.profile"), ("lift", "Lift", "dumbbell.fill"), ("cardio", "Cardio", "figure.run"),
+        ("core", "Core", "figure.core.training"), ("stretch", "Stretch", "figure.flexibility"), ("surprise", "Surprise", "dice.fill"),
     ]
 
     private func moreDetails(_ picked: SavedWorkout?) -> some View {
@@ -256,8 +256,8 @@ struct CheckInView: View {
                 .accessibilityAddTraits(.isStaticText)
                 HealthChips(text: text).frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 0) {
-                    IconButton(icon: "doc.on.clipboard", label: "Paste health data", action: pasteHealth)
-                    IconButton(icon: "pencil", label: "Edit health data", color: typingHealth ? Theme.amberText : Theme.muted) { typingHealth.toggle() }
+                    IconButton(icon: "doc.on.clipboard", label: "Paste health data", word: "Paste", action: pasteHealth)
+                    IconButton(icon: "pencil", label: "Edit health data", color: typingHealth ? Theme.amberText : Theme.muted, word: "Edit") { typingHealth.toggle() }
                 }
             }
             if typingHealth {
