@@ -112,6 +112,25 @@ enum Dashboard {
         return v.flatMap(Double.init)
     }
 
+    /// What a finished session really was: minutes, distance, weight lifted
+    /// and your own effort rating (0 = not known).
+    static func done(_ s: Session) -> (min: Double, km: Double, kg: Int, rpe: Int) {
+        let sets = s.log.joined().filter(\.isLogged)
+        let logged = sets.compactMap { Double($0.time) }.reduce(0, +), km = sets.compactMap { Double($0.dist) }.reduce(0, +)
+        // a run counts the time you logged; anything else, start to finish
+        let cardio = !s.plan.exercises.isEmpty && s.plan.exercises.allSatisfy { Stats.logMode($0.name, s.plan.sessionType) == "cardio" }
+        let timed = Double(s.durationMin ?? 0)
+        return (cardio && logged > 0 || timed == 0 ? logged : timed, km, Stats.sessionVolume(s), s.fin?.rpe ?? 0)
+    }
+
+    /// What a session trained: once it's finished, only the exercises you
+    /// logged (all of them when nothing was ticked); before that, the whole plan.
+    static func trained(_ s: Session) -> [String] {
+        let all = s.plan.exercises.map(\.name)
+        let did = zip(all, s.log).compactMap { name, sets in s.finished && sets.contains(where: \.isLogged) ? name : nil }
+        return did.isEmpty ? all : did
+    }
+
     /// Mean of the plan's RPE targets ("7-8" → 7.5).
     static func averageRPE(_ plan: Plan) -> Double? {
         let vals = plan.exercises.compactMap { ex -> Double? in

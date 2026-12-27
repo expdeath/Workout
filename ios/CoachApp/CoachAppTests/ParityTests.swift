@@ -58,6 +58,31 @@ final class ParityTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(Plan.self, from: JSONEncoder().encode(Plan(sessionType: "Push"))).fromWorkout)
     }
 
+    /// Today's card after the workout: what you did, never what was planned.
+    func testAFinishedWorkoutShowsWhatWasDone() {
+        let push = Plan(sessionType: "Push", exercises: [.init(name: "Bench Press", sets: 2, reps: "8", rpe: "8", suggestedWeight: "60kg"),
+                                                         .init(name: "Lateral Raise", sets: 3, reps: "15", suggestedWeight: "10kg")], estTimeMin: 55)
+        var s = Session(id: "t1", date: "2026-01-08", startedAt: 0, checkin: nil, plan: push,
+                        log: [[SetLog(weight: "60", reps: "8", done: true), SetLog(weight: "62.5", reps: "8", done: true)], [SetLog(), SetLog(), SetLog()]],
+                        finished: true, fin: FinishInfo(rpe: 9))
+        XCTAssertTrue(Dashboard.done(s) == (min: 0, km: 0, kg: 980, rpe: 9), "too short to time: no minutes rather than the plan's 55")
+        s.durationMin = 41
+        XCTAssertEqual(Dashboard.done(s).min, 41)
+        XCTAssertEqual(Dashboard.trained(s), ["Bench Press"], "the picture leaves out the raises you skipped")
+        s.finished = false
+        XCTAssertEqual(Dashboard.trained(s), ["Bench Press", "Lateral Raise"], "still going: the whole plan")
+        s.finished = true; s.log = []
+        XCTAssertEqual(Dashboard.trained(s), ["Bench Press", "Lateral Raise"], "nothing ticked: what it was meant to be")
+        var run = Session(id: "t2", date: "2026-01-08", startedAt: 0, checkin: nil, plan: Plan(sessionType: "Cardio", exercises: [.init(name: "Easy Run", sets: 1, reps: "30 min")], estTimeMin: 30),
+                          log: [[SetLog(done: true, time: "31", dist: "4.2")]], finished: true, fin: FinishInfo(rpe: 5), durationMin: 34)
+        XCTAssertTrue(Dashboard.done(run) == (min: 31, km: 4.2, kg: 0, rpe: 5), "a run: the time and distance you logged")
+        run.plan.exercises.append(.init(name: "Plank", sets: 1, reps: "45s"))
+        run.log.append([SetLog(done: true)])
+        XCTAssertTrue(Dashboard.done(run) == (min: 34, km: 4.2, kg: 0, rpe: 5), "with core work after it: start to finish, and still the distance")
+        run.durationMin = nil
+        XCTAssertEqual(Dashboard.done(run).min, 31)
+    }
+
     func testEmptyWorkoutStillEstimatesThirtyMinutes() {
         XCTAssertEqual(Workouts.templateToPlan(SavedWorkout(name: "Empty"), []).estTimeMin, 30)
     }

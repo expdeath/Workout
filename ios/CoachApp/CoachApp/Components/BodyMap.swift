@@ -182,13 +182,14 @@ struct BodyPair: View {
 struct SessionPicture: View {
     let session: Session
     let height: CGFloat
+    var color: Color = Theme.amber
 
     var body: some View {
-        let names = session.plan.exercises.map(\.name)
+        let names = Dashboard.trained(session)
         if let first = names.first, MuscleMap.ofSession(names).main.isEmpty {
-            ExercisePicture(name: first, sessionType: session.plan.sessionType, size: height * 0.75)
+            ExercisePicture(name: first, sessionType: session.plan.sessionType, size: height * 0.75, done: color == Theme.green)
         } else {
-            BodyPair.works(names, height: height)
+            BodyPair.works(names, height: height, color: color)
         }
     }
 }

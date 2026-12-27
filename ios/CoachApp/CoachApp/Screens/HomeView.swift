@@ -202,12 +202,21 @@ struct HomeView: View {
         let p = t.plan
         let total = t.log.reduce(0) { $0 + $1.count }
         let done = t.log.reduce(0) { $0 + $1.filter(\.done).count }
-        let load = Dashboard.projectedLoad(p, appState.history)
-        return WorkoutCard(name: p.title.isEmpty ? p.sessionType : p.title, exercises: p.exercises.map(\.name),
+        return WorkoutCard(name: p.title.isEmpty ? p.sessionType : p.title, session: t,
                            color: t.finished ? Theme.green : Theme.amber) {
-            if p.estTimeMin > 0 { IconStat(icon: "clock", value: "\(p.estTimeMin)", label: "Minutes", word: "min") }
-            if load > 0 { IconStat(icon: "scalemass", value: "\(Self.kgShort(load)) kg", label: "Target load", word: "load") }
-            if let rpe = Dashboard.averageRPE(p) { IconStat(icon: Icon.effort, value: Helpers.fmtKg(rpe), label: "RPE", word: "effort") }
+            if t.finished {
+                // what you really did, not what was planned
+                let d = Dashboard.done(t)
+                if d.min > 0 { IconStat(icon: "clock", value: Helpers.fmtKg(d.min), label: "Minutes", word: "min") }
+                if d.km > 0 { IconStat(icon: "point.bottomleft.forward.to.point.topright.scurvepath", value: Helpers.fmtKg(d.km), label: "Distance", word: "km") }
+                if d.kg > 0 { IconStat(icon: Icon.volume, value: "\(Self.kgShort(d.kg)) kg", label: "Lifted", word: "lifted") }
+                if d.rpe > 0 { IconStat(icon: Icon.effort, value: "\(d.rpe)", label: "RPE", word: "effort", tint: Face.color(EffortSlider.mood(d.rpe))) }
+            } else {
+                let load = Dashboard.projectedLoad(p, appState.history)
+                if p.estTimeMin > 0 { IconStat(icon: "clock", value: "\(p.estTimeMin)", label: "Minutes", word: "min") }
+                if load > 0 { IconStat(icon: Icon.volume, value: "\(Self.kgShort(load)) kg", label: "Target load", word: "load") }
+                if let rpe = Dashboard.averageRPE(p) { IconStat(icon: Icon.effort, value: Helpers.fmtKg(rpe), label: "RPE", word: "effort") }
+            }
         } corner: {
             libraryButton
         } actions: {
@@ -284,7 +293,7 @@ struct HomeView: View {
 
     private func weekDay(_ date: Date, isToday: Bool, trained: [Session], planned: [SavedWorkout]) -> some View {
         let done = !trained.isEmpty
-        let names = done ? trained.flatMap { $0.plan.exercises.map(\.name) } : planned.flatMap { $0.exercises.map(\.name) }
+        let names = done ? trained.flatMap(Dashboard.trained) : planned.flatMap { $0.exercises.map(\.name) }
         let color = done ? Theme.green : Theme.amber
         let what = done ? "trained " + trained.map(\.plan.sessionType).joined(separator: ", ")
             : planned.isEmpty ? "nothing planned" : "planned " + planned.map(\.name).joined(separator: ", ")

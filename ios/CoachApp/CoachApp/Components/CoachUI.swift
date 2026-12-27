@@ -228,8 +228,9 @@ struct RoundIconButton: View {
 /// and a few icons. `list` can be unfolded with the chevron.
 struct WorkoutCard<Badges: View, Corner: View, Actions: View>: View {
     let name: String
-    /// names, for the picture
-    let exercises: [String]
+    /// names, for the picture (or the session itself: a run shows a runner)
+    var exercises: [String] = []
+    var session: Session?
     var list: [SavedWorkout.Exercise] = []
     var color: Color = Theme.amber
     @ViewBuilder var badges: Badges
@@ -240,7 +241,7 @@ struct WorkoutCard<Badges: View, Corner: View, Actions: View>: View {
     var body: some View {
         CoachCard(padding: 14) {
             HStack(spacing: 16) {
-                BodyPair.works(exercises, height: 136, color: color)
+                if let session { SessionPicture(session: session, height: 136, color: color) } else { BodyPair.works(exercises, height: 136, color: color) }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .top, spacing: 2) {
                         Text(name).font(Theme.head(24, weight: .bold)).textCase(.uppercase).tracking(0.5)

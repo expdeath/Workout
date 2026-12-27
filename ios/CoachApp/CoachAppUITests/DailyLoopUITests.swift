@@ -142,6 +142,9 @@ final class DailyLoopUITests: XCTestCase {
         // back home, today's session done
         XCTAssertTrue(button("Plan another session").waitForExistence(timeout: 10))
         XCTAssertTrue(text("Completed").exists, "today's focus shows the finished session")
+        XCTAssertTrue(app.staticTexts["Lifted 250 kg"].exists, "with what was lifted: one set of 25kg × 10")
+        XCTAssertTrue(app.descendants(matching: .any)["Works chest"].firstMatch.exists, "the picture lights only what was logged")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Target load'")).firstMatch.exists, "not what was planned")
     }
 
     /// Log → detail → edit a set → add a past workout → delete a session.

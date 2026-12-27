@@ -34,7 +34,7 @@ next.
 | Apple Health, both ways | ✅ Done, UI-tested — every day's numbers and all workouts come in, finished workouts go out (`Sync/HealthWorkouts.swift`; Settings → Apple Watch & Health) |
 | App Store / TestFlight distribution | Deliberately deferred — see "Distribution" below |
 
-137 unit tests (`CoachAppTests/`) and 18 UI tests (`CoachAppUITests/`), all
+138 unit tests (`CoachAppTests/`) and 18 UI tests (`CoachAppUITests/`), all
 passing on the iPhone 18 Pro (iOS 27.3) and iPhone 17 Pro (iOS 26.5)
 simulators (2026-12-26); the video one wants
 `TEST_RUNNER_COACH_CLIP=<a .mov on the Mac>`, and the cloud end-to-end one
