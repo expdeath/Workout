@@ -52,7 +52,8 @@ export const FUNCTIONS_BASE = 'https://europe-west2-heath-9a322.cloudfunctions.n
 /** RevenueCat public Web Billing key — empty until RevenueCat is set up;
  *  then the website can sell Pro. (A public key: safe in the app.) */
 export const REVENUECAT_WEB_KEY = '';
-export const PRO_PRICE = { label: '$4.99', period: 'month', trialDays: 7, dailyLimit: 60 };
+/** The prices themselves are in src/pricing/pro-prices.json. */
+export const PRO_PLAN = { trialDays: 7, dailyLimit: 60 };
 
 // Public by design — access is enforced by firestore.rules + the allowlist.
 const firebaseConfig = {

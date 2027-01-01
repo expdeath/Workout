@@ -112,6 +112,56 @@ await step('Start workout without AI → Pro sheet', async () => {
 await step('chat without AI → Pro sheet', async () => {
   await aria('Ask the coach').click(); await see(/coach pro/i); await closeSheet();
 });
+await step('Pro offer: yearly first, at the price for the country', async () => {
+  const cdp = await ctx.newCDPSession(page);
+  for (const [timezoneId, yearly, perMonth, monthly] of [
+    ['America/New_York', '$59.99', '$5', '$9.99'],
+    ['Europe/Berlin', '€69.99', '€5.83', '€11.99'],
+    ['Asia/Kolkata', '₹2,199', '₹183', '₹369'],
+    ['Asia/Dhaka', '$29.99', '$2.50', '$4.99'], // a lower-income country that pays in dollars
+    ['Europe/London', '£59.99', '£5', '£9.99'],
+  ]) {
+    await cdp.send('Emulation.setTimezoneOverride', { timezoneId });
+    if (await page.locator('.pro-offer').count()) await closeSheet();
+    await aria('Ask the coach').click(); await see(/coach pro/i);
+    const cards = (await page.locator('.pro-plan').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').toLowerCase().replaceAll('us$', '$')); // a British browser writes US$
+    if (!cards[0]?.startsWith(`yearly ${yearly} ${perMonth} a month save `) || cards[1] !== `monthly ${monthly} a month`) throw new Error(`${timezoneId}: ${cards.join(' | ')}`);
+  }
+  await see(/save 50%/i); await see('Free for 7 days, then £59.99 a year.');
+  await page.getByRole('radio', { name: /monthly/i }).check(); await see('Free for 7 days, then £9.99 a month.');
+  await page.getByRole('radio', { name: /yearly/i }).check();
+  await cdp.send('Emulation.setTimezoneOverride', { timezoneId: '' }); await cdp.detach();
+});
+await closeSheet();
+await step('Pro on sale: the store’s own prices, and the picked plan is bought', async () => {
+  const shop = await ctx.newPage();
+  try {
+    // as if the RevenueCat key were filled in, with a stand-in for its library
+    await shop.route('**/src/db/cloud.js*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replace("REVENUECAT_WEB_KEY = ''", "REVENUECAT_WEB_KEY = 'rcb_test'") });
+    });
+    await shop.route(/@revenuecat_purchases-js\.js/, (route) => route.fulfill({ contentType: 'text/javascript', body: `
+      const pkg = (identifier, amount, freeTrialPhase) => ({ identifier, webBillingProduct: { freeTrialPhase,
+        price: { amountMicros: amount * 1e6, currency: 'SEK', formattedPrice: amount + ' kr' } } });
+      export class Purchases {
+        static configure() { return new Purchases(); }
+        async getOfferings() { return { current: { annual: pkg('yearly', 799, { period: { number: 1, unit: 'week' } }), monthly: pkg('monthly', 139, null) } }; }
+        async purchase({ rcPackage }) { window.bought = rcPackage.identifier; }
+      }` }));
+    await shop.route('**/refreshPro', (route) => route.fulfill({ json: {} }));
+    await shop.goto(URL); await shop.locator('button:visible[aria-label^="Ask the coach"]').first().click();
+    const offer = shop.locator('.panel-sheet');
+    await offer.getByText('799 kr', { exact: true }).waitFor(); await offer.getByText(/save 52%/i).waitFor();
+    await offer.getByText('Free for 7 days, then 799 kr a year.').waitFor();
+    await offer.getByRole('button', { name: /start 7-day free trial/i }).waitFor();
+    await offer.getByRole('radio', { name: /monthly/i }).check();
+    if (await offer.getByText(/free (for|trial)/i).count()) throw new Error('a free trial this customer can’t have');
+    await shop.screenshot({ path: `${S}/e2e-pro-on-sale.png` });
+    await offer.getByRole('button', { name: 'Subscribe for 139 kr a month' }).click(); await offer.getByText('Welcome to COACH Pro!').waitFor();
+    if (await shop.evaluate(() => window.bought) !== 'monthly') throw new Error('bought the other plan');
+  } finally { await shop.close(); }
+});
 await step('Workouts: build a saved workout by hand', async () => {
   await aria('My workouts').click(); await see(/a photo of a program/i);
   await btn(/^new/i).click();
