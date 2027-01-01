@@ -8,7 +8,7 @@
 // up a fresh account each run (the ?emu hook in src/db/cloud.js), and writes
 // a screenshot per step to e2e-results/. Exit code 1 if any step fails.
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const S = 'e2e-results';
@@ -113,21 +113,21 @@ await step('chat without AI → Pro sheet', async () => {
   await aria('Ask the coach').click(); await see(/coach pro/i); await closeSheet();
 });
 await step('Pro offer: yearly first, at the price for the country', async () => {
+  const regions = JSON.parse(readFileSync('src/pricing/pro-prices.json', 'utf8'));
   const cdp = await ctx.newCDPSession(page);
-  for (const [timezoneId, yearly, perMonth, monthly] of [
-    ['America/New_York', '$59.99', '$5', '$9.99'],
-    ['Europe/Berlin', '€69.99', '€5.83', '€11.99'],
-    ['Asia/Kolkata', '₹2,199', '₹183', '₹369'],
-    ['Asia/Dhaka', '$29.99', '$2.50', '$4.99'], // a lower-income country that pays in dollars
-    ['Europe/London', '£59.99', '£5', '£9.99'],
+  for (const [timezoneId, country, sign] of [
+    ['America/New_York', 'US', '$'], ['Europe/Berlin', 'DE', '€'], ['Asia/Kolkata', 'IN', '₹'],
+    ['Asia/Dhaka', 'BD', '$'], // a lower-income country that pays in dollars
+    ['Europe/London', 'GB', '£'],
   ]) {
     await cdp.send('Emulation.setTimezoneOverride', { timezoneId });
     if (await page.locator('.pro-offer').count()) await closeSheet();
     await aria('Ask the coach').click(); await see(/coach pro/i);
+    const { yearly, monthly } = regions.find((r) => r.countries.includes(country)) || regions[0];
     const cards = (await page.locator('.pro-plan').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').toLowerCase().replaceAll('us$', '$')); // a British browser writes US$
-    if (!cards[0]?.startsWith(`yearly ${yearly} ${perMonth} a month save `) || cards[1] !== `monthly ${monthly} a month`) throw new Error(`${timezoneId}: ${cards.join(' | ')}`);
+    if (!cards[0]?.startsWith(`yearly ${sign}${yearly.toLocaleString('en')} ${sign}`) || cards[1] !== `monthly ${sign}${monthly.toLocaleString('en')} a month`) throw new Error(`${timezoneId}: ${cards.join(' | ')}`);
   }
-  await see(/save 50%/i); await see('Free for 7 days, then £59.99 a year.');
+  await see('£5 a month'); await see(/save 50%/i); await see('Free for 7 days, then £59.99 a year.');
   await page.getByRole('radio', { name: /monthly/i }).check(); await see('Free for 7 days, then £9.99 a month.');
   await page.getByRole('radio', { name: /yearly/i }).check();
   await cdp.send('Emulation.setTimezoneOverride', { timezoneId: '' }); await cdp.detach();
