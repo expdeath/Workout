@@ -107,6 +107,8 @@ fun CheckInScreen(app: AppState) {
     CoachScreen {
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             ScreenHeader("Check-in", onBack = { app.screen = Screen.Home }, "square.grid.2x2", "Library", "My workouts") { app.openWorkouts(Screen.CheckIn) }
+            // why there is no session — up here, because the screen opens at its top
+            if (app.error.isNotEmpty()) ErrorBox(app.error, Modifier.padding(horizontal = 16.dp))
             if (sessions.isNotEmpty()) WorkoutStrip(app, sessions, all)
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (a in all.filter { it.isAddOn }) AddOnRow(a, a.id in ci.addOnIds) { on -> set { it.copy(addOnIds = if (on) it.addOnIds + a.id else it.addOnIds - a.id) } }
@@ -130,7 +132,6 @@ fun CheckInScreen(app: AppState) {
                 if (showMore) MoreDetails(app, picked, autoFilled, ::set) { autoFilled = true }
 
                 ReadinessBar(Helpers.quickReadiness(ci), "Readiness", Modifier.padding(horizontal = 4.dp).padding(top = 6.dp))
-                if (app.error.isNotEmpty()) ErrorBox(app.error)
                 BigButton(picked?.let { "Start ${it.name}" } ?: "Build session") { app.generateWorkout(app.ci) }
             }
         }

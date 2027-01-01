@@ -463,7 +463,7 @@ fun WorkoutScreen(app: AppState) {
                             HarderState(caution = caution ?: res.note.ifEmpty { null }, options = res.options)
                         } catch (e: Exception) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
-                            HarderState(caution = caution, error = "Couldn’t reach the coach — try again in a moment.")
+                            HarderState(caution = caution, error = (e as? Gemini.GeminiError.Server)?.message ?: "Couldn’t reach the coach — try again in a moment.")
                         }
                     }
                 }

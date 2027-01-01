@@ -654,7 +654,7 @@ private fun ColumnScope.DeleteSection(app: AppState, close: () -> Unit) {
 private val proFeatures = listOf(
     "The AI coach, with nothing to set up",
     "Session plans, check-ins, coach chat, reviews and “Build with coach”",
-    "Up to 60 coach requests a day",
+    "Up to 20 coach requests a day",
     "Everything else in COACH stays free",
 )
 
@@ -682,7 +682,7 @@ private fun ColumnScope.ProSection() {
         }
         val exp = Cloud.proExpires?.let { DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(it.toLong())) }
         T("The AI coach runs on COACH's server." + (exp?.let { " ${if (Cloud.proWillRenew) "Renews" else "Ends"} $it." } ?: ""), Theme.body(14.5f))
-        T("Up to 60 coach requests a day.", Theme.meta(12.5f), Theme.muted)
+        T("Up to 20 coach requests a day.", Theme.meta(12.5f), Theme.muted)
         when (Cloud.proStore) {
             "play_store" -> OutlineButton("Manage or cancel") { CoachApplication.activity?.let { Subscriptions.manage(it) } }
             "app_store" -> T("Bought on the App Store — manage it on your iPhone (Settings → Apple ID → Subscriptions).", Theme.meta(12.5f), Theme.muted)

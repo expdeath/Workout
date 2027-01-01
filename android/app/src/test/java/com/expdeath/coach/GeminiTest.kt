@@ -104,19 +104,20 @@ class CoachNetworkTest {
 
     @Test fun rateLimitedPrimarySwitchesToNextModelAtOnce() = runBlocking {
         stub { url ->
-            if (model(url) == "gemini-3.5-flash") HttpResponse(429, """{"error":{"code":429,"message":"Quota exceeded. Please retry in 30s."}}""".toByteArray())
+            if (model(url) == "gemini-3.5-flash-lite") HttpResponse(429, """{"error":{"code":429,"message":"Quota exceeded. Please retry in 30s."}}""".toByteArray())
             else reply(plan)
         }
         val started = System.currentTimeMillis()
         assertEquals("Stub push", Gemini.generateWorkoutPlan(Checkin(), emptyList()).title)
-        assertEquals(listOf("gemini-3.5-flash", "gemini-3.1-flash-lite"), requested.map { model(it) })
+        assertEquals(listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"), requested.map { model(it) })
         assertTrue("no 30–45s wait before switching", System.currentTimeMillis() - started < 5000)
     }
 
     @Test fun healthyPrimaryIsUsedFirst() = runBlocking {
         stub { reply(plan) }
         Gemini.generateWorkoutPlan(Checkin(), emptyList())
-        assertEquals(listOf("gemini-3.5-flash"), requested.map { model(it) })
+        assertEquals(listOf("gemini-3.5-flash-lite"), requested.map { model(it) })
+        assertTrue("a lite model is told to think a little", bodies[0].contains("\"thinkingLevel\":\"low\""))
     }
 
     @Test fun noKeyAndNoProMeansNoAI() = runBlocking {
@@ -162,7 +163,29 @@ class CoachNetworkTest {
         assertEquals("https://europe-west2-heath-9a322.cloudfunctions.net/coach", requested[0])
         assertEquals("Bearer test-id-token", headers[0]["Authorization"])
         assertNull("no key leaves the phone", headers[0]["X-goog-api-key"])
-        assertTrue(bodies[0].contains("\"model\":\"gemini-3.5-flash\"")); assertTrue(bodies[0].contains("\"contents\""))
+        assertTrue(bodies[0].contains("\"model\":\"gemini-3.5-flash-lite\"")); assertTrue(bodies[0].contains("\"contents\""))
+    }
+
+    /** The COACH server counts each kind of request on its own, by the phone's date. */
+    @Test fun theServerIsToldWhatEachRequestIsFor() = runBlocking {
+        val said = "You’ve used today’s 20 coach requests. You get 20 new ones after midnight."
+        stub { HttpResponse(403, """{"error":{"code":403,"message":"$said"}}""".toByteArray()) }
+        Cloud.debugIdToken = "t"
+        Cloud.debugSetPro(mapOf("pro" to JSONValue.Bool(true)))
+        val s = bench("60", "8", Helpers.todayStr())
+        val requests = linkedMapOf<String, suspend () -> Any>(
+            "plan" to { Gemini.generateWorkoutPlan(Checkin(), emptyList()) },
+            "build" to { Gemini.buildWorkouts("core every day", null, "me", emptyList()) },
+            "harder" to { Gemini.intensifyWorkout(s, emptyList()) },
+            "chat" to { Gemini.askCoach(listOf(Gemini.ChatMessage("user", "Hi"))) },
+            "note" to { Gemini.generateDebrief(s, emptyList()) },
+        )
+        for ((kind, ask) in requests) {
+            try { ask(); fail("should refuse") } catch (e: Gemini.GeminiError.Server) { assertEquals("the server's words", said, e.message) }
+            val body = JSONValue.parse(bodies.single())!!.obj!! // once: another model wouldn't change the answer
+            assertEquals(kind, body["kind"]?.string); assertEquals(Helpers.todayStr(), body["day"]?.string)
+            bodies.clear()
+        }
     }
 
     @Test fun serverRefusalStopsTheModelLadder() = runBlocking {

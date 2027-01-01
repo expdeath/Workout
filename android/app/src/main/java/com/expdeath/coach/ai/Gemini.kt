@@ -59,12 +59,14 @@ object Gemini {
         class Message(m: String) : GeminiError(m)
     }
 
-    // Models to try in order — if one is overloaded, try the next.
-    // 2.5 Flash was dropped — Google now 404s it for new API keys.
-    private val models = listOf("gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.6-flash")
+    // Models to try in order — if one is overloaded, try the next. The full 3.6
+    // costs three to six times as much as the lite ones, so it only steps in for
+    // a session plan when both are busy. Same list: functions/index.js.
+    private val models = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash")
 
-    // 3.5+ Flash models take thinkingLevel; the default burns tokens and truncates.
-    private fun supportsThinkingLevel(model: String) = Regex("""^gemini-3\.[5-9]-flash$""").matches(model)
+    // 3.5+ Flash models take thinkingLevel. Left to themselves the full ones burn
+    // tokens and truncate, and the lite ones hardly think, which is little for a plan.
+    private fun supportsThinkingLevel(model: String) = Regex("""^gemini-3\.[5-9]-flash(-lite)?$""").matches(model)
 
     // ── Workout database (menu, not a script) ────────────────────────
 
@@ -360,8 +362,10 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
 
     /** Low-level call: posts one generateContent request and extracts the
      *  text from the first candidate. Callers interpret rate-limit/overload
-     *  errors themselves (retry ladder vs simple model fallback). */
-    private suspend fun post(model: String, systemInstruction: String, contents: List<JSONValue>, generationConfig: JSONValue, timeoutSec: Long): String {
+     *  errors themselves (retry ladder vs simple model fallback). `kind` is what
+     *  it's for — plan, build, harder, chat or note — because the COACH server's
+     *  daily limits differ per kind. */
+    private suspend fun post(kind: String, model: String, systemInstruction: String, contents: List<JSONValue>, generationConfig: JSONValue, timeoutSec: Long): String {
         // every Gemini request passes here: nothing leaves without consent
         if (!AIConsent.allowed) throw GeminiError.NoConsent()
         val body = o(
@@ -375,7 +379,7 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
             Http.request(
                 "${Cloud.functionsBase}/coach", "POST",
                 mapOf("Authorization" to "Bearer ${Cloud.idToken()}"),
-                o("model" to model, "body" to body).toJsonString().toByteArray(), timeoutSec = timeoutSec,
+                o("kind" to kind, "day" to Helpers.todayStr(), "model" to model, "body" to body).toJsonString().toByteArray(), timeoutSec = timeoutSec,
             )
         } else {
             if (Cloud.geminiKey.isEmpty()) throw GeminiError.NoApiKey()
@@ -474,7 +478,7 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
         if (supportsThinkingLevel(model)) config["thinkingConfig"] = mapOf("thinkingLevel" to "low")
         try {
             val text = try {
-                post(model, planSystem(), userContent(userMsg), j(config), 60)
+                post("plan", model, planSystem(), userContent(userMsg), j(config), 60)
             } catch (e: java.io.InterruptedIOException) {
                 throw GeminiError.Message("Request timed out after 60 seconds. The AI might be overloaded — try again.")
             }
@@ -490,6 +494,7 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
         }
     }
 
+    /** The app asks for these by itself, so the server counts them apart ("note"). */
     private suspend fun callGeminiText(userMsg: String, maxTokens: Int, eventType: String): String {
         if (!Cloud.aiReady) throw GeminiError.NoApiKey()
         var lastErr: Exception = GeminiError.Message("no models tried")
@@ -497,11 +502,11 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
             val config = linkedMapOf<String, Any?>("maxOutputTokens" to maxTokens + 1000, "temperature" to 0.6)
             if (supportsThinkingLevel(model)) config["thinkingConfig"] = mapOf("thinkingLevel" to "minimal")
             try {
-                val text = post(model, coachRules(), userContent(userMsg), j(config), 20)
+                val text = post("note", model, coachRules(), userContent(userMsg), j(config), 20)
                 LocalStore.logEvent(eventType, mapOf("model" to JSONValue.Str(model), "raw" to JSONValue.Str(text)))
                 return text
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                if (e is CancellationException || e is GeminiError.Server) throw e
                 lastErr = e
             }
         }
@@ -552,10 +557,10 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
             val config = linkedMapOf<String, Any?>("maxOutputTokens" to 1500, "temperature" to 0.6)
             if (supportsThinkingLevel(model)) config["thinkingConfig"] = mapOf("thinkingLevel" to "minimal")
             try {
-                val text = post(model, system, contents, j(config), 25)
+                val text = post("chat", model, system, contents, j(config), 25)
                 LocalStore.logEvent("coach_chat", mapOf("model" to JSONValue.Str(model), "chars" to JSONValue.Num(text.length.toDouble())))
                 return text
-            } catch (e: Exception) { if (e is CancellationException) throw e; lastErr = e }
+            } catch (e: Exception) { if (e is CancellationException || e is GeminiError.Server) throw e; lastErr = e }
         }
         throw lastErr
     }
@@ -642,7 +647,7 @@ Keep "why" under 10 words. Anchor any suggestedWeight on the logged history — 
             val config = linkedMapOf<String, Any?>("maxOutputTokens" to 2000, "temperature" to 0.5, "responseMimeType" to "application/json", "responseSchema" to intensifySchema)
             if (supportsThinkingLevel(model)) config["thinkingConfig"] = mapOf("thinkingLevel" to "low")
             try {
-                val text = post(model, coachRules(), userContent(userMsg.toString()), j(config), 25)
+                val text = post("harder", model, coachRules(), userContent(userMsg.toString()), j(config), 25)
                 val obj = JSONValue.parse(text)?.obj ?: throw GeminiError.Message("could not parse intensify response")
                 val note = obj["note"]?.string ?: ""
                 val names = p.exercises.map { it.name.trim().lowercase() }.toSet()
@@ -678,7 +683,7 @@ Keep "why" under 10 words. Anchor any suggestedWeight on the logged history — 
                     "hasNote" to JSONValue.Bool(note.isNotEmpty()),
                 ))
                 return IntensifyResult(note, options)
-            } catch (e: Exception) { if (e is CancellationException) throw e; lastErr = e }
+            } catch (e: Exception) { if (e is CancellationException || e is GeminiError.Server) throw e; lastErr = e }
         }
         throw lastErr
     }
@@ -855,7 +860,7 @@ KNOWN EXERCISES: ${if (knownList.isEmpty()) "none yet" else knownList.joinToStri
             val config = linkedMapOf<String, Any?>("maxOutputTokens" to 6000, "temperature" to if (trainer) 0.2 else 0.6, "responseMimeType" to "application/json", "responseSchema" to workoutsSchema)
             if (supportsThinkingLevel(model)) config["thinkingConfig"] = mapOf("thinkingLevel" to "low")
             try {
-                val out = post(model, coachRules(), listOf(o("role" to "user", "parts" to parts)), j(config), 60)
+                val out = post("build", model, coachRules(), listOf(o("role" to "user", "parts" to parts)), j(config), 60)
                 val obj = JSONValue.parse(out)?.obj ?: throw GeminiError.Message("The coach's reply couldn't be read — try again.")
                 val dayIdx = mapOf("Sun" to 0, "Mon" to 1, "Tue" to 2, "Wed" to 3, "Thu" to 4, "Fri" to 5, "Sat" to 6)
                 val workouts = (obj["workouts"]?.array ?: emptyList()).mapNotNull { it.obj }.mapNotNull { w ->
@@ -881,7 +886,7 @@ KNOWN EXERCISES: ${if (knownList.isEmpty()) "none yet" else knownList.joinToStri
                 ))
                 return BuiltWorkouts(workouts, message)
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                if (e is CancellationException || e is GeminiError.Server) throw e
                 lastErr = e
             }
         }
