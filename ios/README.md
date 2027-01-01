@@ -178,8 +178,7 @@ equivalent). Data comes from `Stats.exerciseSeries`, `Stats.weeklyBuckets`,
 
 ### Settings (`src/screens/Settings.jsx`, 658 lines in JS)
 The biggest remaining screen by line count, but it's almost entirely
-forms bound to things that already exist: Gemini key (`Keychain.apiKey`),
-AI profile/goals/equipment/routine/cue-notes (`LocalStore.shared.
+forms bound to things that already exist: AI profile/goals/equipment/routine/cue-notes (`LocalStore.shared.
 updateAISettings`, already built), GitHub repo+token display
 (`GitHubSync.config()`/`setConfig()`), sign out (`Account.signOut()`),
 clear history (`AppState.clearHistory()`), send feedback

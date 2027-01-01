@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Shown when someone without COACH Pro or a key of their own reaches
-/// for the AI coach (generating a session, the chat, "Build with coach"):
-/// the Pro offer, and underneath it the free alternative — your own key.
+/// Shown when someone without the AI coach reaches for it (generating a
+/// session, the chat, "Build with coach"): the Pro offer.
 struct ProSheet: View {
     var body: some View {
         CoachSheet(title: "AI Coach", detents: [.large]) {
@@ -26,9 +25,10 @@ struct ProSheet: View {
     }
 }
 
-/// The bring-your-own-key form (free; Settings → AI Coach → Advanced, and
-/// the bottom of ProSheet). Self-serve accounts set their own key; the
-/// admin sets the one invited accounts share.
+/// The bring-your-own-key form (Settings → AI Coach → Advanced, and the
+/// bottom of ProSheet) — hidden for now: `ownKeyForm` in Cloud.swift.
+/// Self-serve accounts set their own key; the admin sets the one invited
+/// accounts share.
 struct OwnKeyForm: View {
     @State private var key = Cloud.shared.geminiKey
     @State private var show = false

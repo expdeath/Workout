@@ -22,7 +22,7 @@ enum Gemini {
 
         var errorDescription: String? {
             switch self {
-            case .noApiKey: return "The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach."
+            case .noApiKey: return "The AI coach needs COACH Pro — see Settings → COACH Pro."
             case .server(let m): return m
             case .noConsent: return "The AI coach is off — turn it on in Settings → AI Coach. Your data only goes to Google Gemini with your OK."
             case .rateLimited: return "Rate limit hit twice. Wait a minute and try again."
@@ -404,20 +404,29 @@ enum Gemini {
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw GeminiError.message("No HTTP response") }
 
-        // the COACH server's own refusals (not Pro, consent off, today's
-        // limit) — final: another model won't change the answer
-        if Cloud.shared.proActive, [401, 402, 403].contains(http.statusCode) {
+        if [400, 401, 402, 403].contains(http.statusCode) {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
                 .flatMap { ($0["error"] as? [String: Any])?["message"] as? String }
-            throw GeminiError.server(msg ?? "COACH Pro couldn't answer — try again.")
+            // Google refused the key itself (invalid, expired, leaked). The app has
+            // no form to change it, so don't pass on "use a valid API key" — docs/accounts.md
+            if msg?.range(of: "API key", options: .caseInsensitive) != nil {
+                throw GeminiError.server("The AI coach can’t answer: Google Gemini turned it down. Let us know in Settings → Send feedback.")
+            }
+            // the COACH server's own refusals (not Pro, consent off, today's
+            // limit) — final: another model won't change the answer
+            if Cloud.shared.proActive, http.statusCode != 400 {
+                throw GeminiError.server(msg ?? "COACH Pro couldn't answer — try again.")
+            }
         }
 
         if http.statusCode == 429 {
             var retryDelay = 45
             if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let error = obj["error"] as? [String: Any], let msg = error["message"] as? String {
+                // the key is blocked, e.g. an old standard key since June 2026:
+                // a new key fixes it — docs/accounts.md
                 if msg.contains("limit: 0") {
-                    throw GeminiError.message("Your API key has no quota (limit: 0). This usually means your key is an old standard key that Google has blocked since June 2026. Go to aistudio.google.com → API Keys → Create a NEW API key (it will be an auth key automatically). Then paste it in Settings.")
+                    throw GeminiError.message("The AI coach can’t answer: Google Gemini gives it no quota (limit: 0). Let us know in Settings → Send feedback.")
                 }
                 if let g = Stats.firstMatch(#"retry in ([\d.]+)s"#, in: msg), let s = g[safe: 1] ?? nil, let d = Double(s) {
                     retryDelay = Int(ceil(d))
@@ -817,7 +826,7 @@ enum Gemini {
                 throw error
             }
         }
-        throw GeminiError.message("Couldn't build today's session. Check Settings for your API key, then try again.")
+        throw GeminiError.message("Couldn't build today's session — try again.")
     }
 
     // MARK: - Saved workouts: built from a trainer's program, a photo of one, or a description
@@ -858,7 +867,7 @@ enum Gemini {
     /// JPEG photo of it) or a description — into saved-workout drafts to
     /// review (buildWorkouts in gemini.js). Nothing is saved here.
     static func buildWorkouts(text: String, imageJPEG: Data?, source: String, history: [Session]) async throws -> (workouts: [SavedWorkout], message: String) {
-        guard Cloud.shared.aiReady else { throw GeminiError.message("Building workouts uses the AI coach — get COACH Pro or add your own Gemini key in Settings → AI Coach.") }
+        guard Cloud.shared.aiReady else { throw GeminiError.message("Building workouts uses the AI coach, which needs COACH Pro — see Settings → COACH Pro.") }
         let settings = LocalStore.shared.backup.aiSettings
         var seen = Set<String>()
         let known = history.flatMap { $0.plan.exercises.map { $0.name.trimmingCharacters(in: .whitespaces) } }

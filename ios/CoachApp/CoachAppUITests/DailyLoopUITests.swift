@@ -216,8 +216,9 @@ final class DailyLoopUITests: XCTestCase {
         ask.typeText("how heavy should warm-up sets be?")
         app.buttons["chat-send"].tap()
         XCTAssertTrue(text("how heavy should warm-up sets be?").waitForExistence(timeout: 5), "message bubble shows")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'key'")).firstMatch.waitForExistence(timeout: 30),
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'turned it down'")).firstMatch.waitForExistence(timeout: 30),
                       "the seeded fake key → an error the user can act on")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'key'")).firstMatch.exists, "nobody is asked for a key")
         button("Close").tap()
 
         // records + progress open and show the seeded session

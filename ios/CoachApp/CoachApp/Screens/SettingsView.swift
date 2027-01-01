@@ -221,7 +221,7 @@ struct SettingsView: View {
         if !AIConsent.allowed { return "Off — nothing is sent to Google Gemini" }
         if Cloud.shared.proActive { return "Ready · COACH Pro" }
         return Cloud.shared.geminiKey.isEmpty
-            ? (Cloud.shared.canSetGeminiKey ? "Not set up — COACH Pro or your own key" : "No key yet — ask whoever invited you")
+            ? "Not set up — needs COACH Pro"
             : (LocalStore.shared.backup.aiSettings.profile.isEmpty ? "Ready · add your profile" : "Ready · profile set")
     }
 
@@ -302,14 +302,14 @@ struct SettingsView: View {
                 .font(Theme.body(13.5)).tint(Theme.amberText)
             }
             if Cloud.shared.proActive {
-                Label("COACH Pro — no key needed", systemImage: "crown.fill").font(Theme.meta(13)).foregroundStyle(Theme.green)
+                Label("Included in COACH Pro", systemImage: "crown.fill").font(Theme.meta(13)).foregroundStyle(Theme.green)
             }
             if !Cloud.shared.proActive && !Cloud.shared.aiReady {
-                Button("Get COACH Pro — no key needed") { detail = "pro" }
+                Button("Get COACH Pro") { detail = "pro" }
                     .buttonStyle(BigButtonStyle()).padding(.top, 4)
             }
             if Cloud.shared.canSetGeminiKey && !Cloud.shared.proActive {
-                // bring your own key: free, but not what most people want first
+                // hidden: ownKeyForm in Cloud.swift
                 DisclosureGroup {
                     OwnKeyForm().padding(.top, 6)
                 } label: {
@@ -538,7 +538,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(["every logged session, set and personal record",
                          "Apple Health / Watch data, check-ins, coach chats and reports",
-                         GitHubSync.enabled ? "saved workouts, settings, your Gemini key and GitHub token" : "saved workouts, settings and your Gemini key",
+                         GitHubSync.enabled ? "saved workouts, settings and your GitHub token" : "saved workouts and settings",
                          "your sign-in — signing in again starts a brand-new, empty account"], id: \.self) {
                     Text("• \($0)").font(Theme.meta(13)).foregroundStyle(Theme.muted)
                 }

@@ -119,7 +119,7 @@ struct HistoryDetailView: View {
     static func chatError(_ e: Error) -> String {
         let m = e.localizedDescription
         return m.range(of: "status|empty", options: [.regularExpression, .caseInsensitive]) != nil
-            ? "The coach didn’t answer — check your API key in Settings, then try again."
+            ? "The coach didn’t answer — try again."
             : (m.isEmpty ? "The coach is unreachable — try again." : m)
     }
 }

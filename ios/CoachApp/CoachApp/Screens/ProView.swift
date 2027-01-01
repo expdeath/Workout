@@ -12,7 +12,7 @@ struct ProSectionView: View {
     @State private var msg = ""
 
     static let features = [
-        "The AI coach with no API key to set up",
+        "The AI coach, with nothing to set up",
         "Session plans, check-ins, coach chat, reviews and “Build with coach”",
         "Up to 60 coach requests a day",
         "Everything else in COACH stays free",
@@ -38,7 +38,7 @@ struct ProSectionView: View {
                     Text(Cloud.shared.proStore == "app_store" ? "via App Store" : "via the website").capsLabel(Theme.muted, size: 11)
                 }
             }
-            Text("The AI coach runs on COACH's server — no key needed."
+            Text("The AI coach runs on COACH's server."
                  + (Cloud.shared.proExpires.map { " \(Cloud.shared.proWillRenew ? "Renews" : "Ends") \($0.formatted(date: .long, time: .omitted))." } ?? ""))
                 .font(Theme.body(14.5))
             Text("Up to 60 coach requests a day.").font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
@@ -74,7 +74,7 @@ struct ProSectionView: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
 
             if !Subscriptions.enabled {
-                Text("Coming soon — you can keep using your own key meanwhile.").font(Theme.body(14)).foregroundStyle(Theme.amberText)
+                Text("Coming soon.").font(Theme.body(14)).foregroundStyle(Theme.amberText)
             } else if let offer {
                 Button(busy ? "Opening the App Store…" : (offer.trial.map { "Start \($0) free trial" } ?? "Subscribe for \(offer.price)/month")) {
                     Task {

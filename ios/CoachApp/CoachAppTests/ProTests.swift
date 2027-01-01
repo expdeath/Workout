@@ -4,12 +4,14 @@ import XCTest
 /// COACH Pro: with an active entitlement every Gemini request goes to the
 /// COACH server (functions/index.js) with the sign-in token — never to
 /// Google with a key — and the server's refusals stop the model ladder.
+/// Nobody is offered the "your own Gemini key" form; saved keys still work.
 @MainActor
 final class ProTests: XCTestCase {
     final class Stub: URLProtocol {
         static var requests: [URLRequest] = []
         static var bodies: [String] = []
         static var status = 200
+        static var refusal = "COACH Pro isn’t active on this account."
         override class func canInit(with request: URLRequest) -> Bool {
             ["europe-west2-heath-9a322.cloudfunctions.net", "generativelanguage.googleapis.com"].contains(request.url?.host ?? "")
         }
@@ -28,7 +30,7 @@ final class ProTests: XCTestCase {
             let plan = #"{"sessionType":"Push","title":"Server plan","estTimeMin":40,"exercises":[{"name":"Bench Press","sets":3,"reps":"8"}]}"#
             let body: Any = Self.status == 200
                 ? ["candidates": [["content": ["parts": [["text": plan]]], "finishReason": "STOP"]]]
-                : ["error": ["code": Self.status, "message": "COACH Pro isn’t active on this account."]]
+                : ["error": ["code": Self.status, "message": Self.refusal]]
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: body))
             client?.urlProtocolDidFinishLoading(self)
@@ -44,12 +46,13 @@ final class ProTests: XCTestCase {
         Stub.requests = []
         Stub.bodies = []
         Stub.status = 200
+        Stub.refusal = "COACH Pro isn’t active on this account."
         URLProtocol.registerClass(Stub.self)
     }
 
     override func tearDown() {
         URLProtocol.unregisterClass(Stub.self)
-        Cloud.shared.debugSetPro([:])
+        Cloud.shared.stop()
         Cloud.shared.debugIdToken = nil
         Cloud.shared.setSharedGeminiKey("stub-key")
     }
@@ -58,6 +61,35 @@ final class ProTests: XCTestCase {
         XCTAssertFalse(Cloud.shared.aiReady)
         do { _ = try await Gemini.generateWorkoutPlan(checkin: Checkin(), history: []); XCTFail() } catch {}
         XCTAssertTrue(Stub.requests.isEmpty)
+    }
+
+    func testNobodyIsOfferedTheKeyForm() {
+        for admin in [true, false] {
+            Cloud.shared.debugActivate(account: .init(accountId: "t", name: "T", admin: admin, email: "t@example.invalid", selfServe: !admin), geminiKey: "")
+            XCTAssertFalse(Cloud.shared.canSetGeminiKey)
+        }
+    }
+
+    func testKeySavedBeforeTheFormWasHiddenStillWorks() async throws {
+        Cloud.shared.debugActivate(account: .init(accountId: "t", name: "T", admin: false, email: "t@example.invalid", selfServe: true), geminiKey: "the owner's")
+        XCTAssertFalse(Cloud.shared.aiReady, "the owner's key isn't for self-serve accounts")
+        Cloud.shared.setOwnGeminiKey("saved-earlier")
+        _ = try await Gemini.generateWorkoutPlan(checkin: Checkin(), history: [])
+        XCTAssertEqual(Stub.requests.first?.value(forHTTPHeaderField: "X-goog-api-key"), "saved-earlier")
+    }
+
+    /// Google answers "API key not valid. Please pass a valid API key." — useless where nobody can change it.
+    func testRefusedKeyGivesOnePlainAnswer() async {
+        Cloud.shared.setSharedGeminiKey("stub-key")
+        Stub.status = 400
+        Stub.refusal = "API key not valid. Please pass a valid API key."
+        do {
+            _ = try await Gemini.generateWorkoutPlan(checkin: Checkin(), history: [])
+            XCTFail("should refuse")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "The AI coach can’t answer: Google Gemini turned it down. Let us know in Settings → Send feedback.")
+        }
+        XCTAssertEqual(Stub.requests.count, 1, "not retried on the other models")
     }
 
     func testProSendsEveryRequestThroughTheServer() async throws {

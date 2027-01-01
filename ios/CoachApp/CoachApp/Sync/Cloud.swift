@@ -26,7 +26,7 @@ final class Cloud {
         var name: String
         var admin: Bool
         var email: String
-        /// Signed itself up (not added by the owner): uses its own Gemini key.
+        /// Signed itself up (not added by the owner): doesn't share the owner's Gemini key.
         var selfServe = false
     }
 
@@ -80,7 +80,13 @@ final class Cloud {
         }
     }
 
-    /// Invited accounts share the owner's key; self-serve ones bring their own.
+    /// The "your own Gemini key" form, hidden from everyone since 2027-01-01 —
+    /// the owner too, who changes the shared key in the Firebase console
+    /// (docs/accounts.md). true brings it back in Settings and the Pro sheet.
+    private static let ownKeyForm = false
+
+    /// Invited accounts share the owner's key. A self-serve account that saved
+    /// a key of its own before the form was hidden keeps using it.
     var geminiKey: String {
         let source = account?.selfServe == true ? accountDoc : shared
         if case .string(let k)? = source["geminiKey"] { return k }
@@ -101,7 +107,7 @@ final class Cloud {
     var proStore: String { if case .string(let s)? = pro["store"] { return s }; return "" }
     var proExpires: Date? { if case .number(let n)? = pro["expiresAt"] { return Date(timeIntervalSince1970: n / 1000) }; return nil }
 
-    /// Can the AI coach run? A key (own or shared), or COACH Pro.
+    /// Can the AI coach run? A saved key (shared or own), or COACH Pro.
     var aiReady: Bool { !geminiKey.isEmpty || proActive }
 
     func idToken() async throws -> String {
@@ -124,8 +130,9 @@ final class Cloud {
         onChange?("pro")
     }
 
-    /// The owner (shared key) or a self-serve account (its own) can change it.
-    var canSetGeminiKey: Bool { account?.admin == true || account?.selfServe == true }
+    /// Is this account offered the key form? The owner (shared key) and
+    /// self-serve accounts (their own), while it isn't hidden.
+    var canSetGeminiKey: Bool { Self.ownKeyForm && (account?.admin == true || account?.selfServe == true) }
 
     var github: [String: JSONValue] {
         if case .object(let g)? = accountDoc["github"] { return g }
@@ -291,7 +298,7 @@ final class Cloud {
             let pending = PendingCount(info.selfServe ? 6 : 7) { done.resume() }
             watchDoc(path(), "account", pending) { [weak self] d in self?.accountDoc = d }
             watchDoc("entitlements/\(accountId)", "pro", pending) { [weak self] d in self?.pro = d }
-            // the shared key is for invited accounts; self-serve ones bring their own
+            // the shared key is for invited accounts only
             if !info.selfServe {
                 watchDoc("config/shared", "shared", pending) { [weak self] d in self?.shared = d }
             }

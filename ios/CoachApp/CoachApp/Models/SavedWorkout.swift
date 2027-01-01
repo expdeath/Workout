@@ -184,7 +184,7 @@ enum Workouts {
         return "Full Body"
     }
 
-    /// Without the AI (no key, offline, coach failed): exactly as written.
+    /// Without the AI (no AI coach, offline, coach failed): exactly as written.
     static func templateToPlan(_ w: SavedWorkout, _ history: [Session]) -> Plan {
         let ex = w.exercises.map { planExercise($0, history) }
         let est = Int((Double(ex.reduce(0) { $0 + $1.sets }) * 2.5).rounded())

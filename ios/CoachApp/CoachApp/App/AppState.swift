@@ -26,7 +26,7 @@ enum Screen: Equatable {
 /// App-wide sheets opened from the tab header.
 enum AppSheet: String, Identifiable {
     case notifications, profile, search
-    /// the Pro offer + own-key form, when AI is reached for without either
+    /// the Pro offer, when the AI coach is reached for without having it
     case pro
     var id: String { rawValue }
 }
@@ -284,8 +284,7 @@ final class AppState {
         }
         Task { await maybeWeeklyReview() }
         Task { await maybeMonthlyReport() }
-        // asked once per account before anything goes to Gemini; then, with
-        // no API key yet, Settings first
+        // asked once per account before anything goes to Gemini;
         // no AI set up yet is fine: Today works, and reaching for the coach offers Pro
         screen = !AIConsent.answered ? .aiConsent : .home
         #if DEBUG
@@ -505,14 +504,14 @@ final class AppState {
 
     // MARK: - AI plan generation
 
-    /// The coach chat — or, without Pro or a key, the offer.
+    /// The coach chat — or, without the AI coach, the Pro offer.
     func openCoach() {
         if Cloud.shared.aiReady { chatOpen = true } else { sheet = .pro }
     }
 
     func generateWorkout(_ checkin: Checkin) async {
         // a saved workout runs as written without the coach; anything else
-        // needs it, so offer Pro (or a key) instead of failing
+        // needs it, so offer Pro instead of failing
         if !Cloud.shared.aiReady && Workouts.get(checkin.templateId) == nil {
             sheet = .pro
             return
@@ -564,7 +563,7 @@ final class AppState {
         } catch {
             LocalStore.shared.logEvent(type: "generation_failed", data: ["message": .string(error.localizedDescription)])
             self.error = error.localizedDescription.isEmpty
-                ? "Couldn't build today's session. Check your connection (or your Gemini key in Settings → AI Coach), then try again."
+                ? "Couldn't build today's session. Check your connection, then try again."
                 : error.localizedDescription
             screen = .checkIn
         }
