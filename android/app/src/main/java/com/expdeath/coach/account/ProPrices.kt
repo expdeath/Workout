@@ -36,7 +36,7 @@ data class ProRegion(val currency: String, val monthly: Double, val yearly: Doub
     }
 }
 
-/** "£59.99", "₹2,199" — whole amounts without decimals. */
+/** "£59.99", "₹3,000" — whole amounts without decimals. */
 fun money(amount: Double, currency: String, locale: Locale = Locale.getDefault()): String {
     val digits = if (amount == Math.rint(amount)) 0 else 2
     return NumberFormat.getCurrencyInstance(locale).apply {

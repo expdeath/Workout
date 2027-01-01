@@ -48,11 +48,15 @@ class ProPricesTest {
     @Test fun `money`() {
         assertEquals("£59.99", money(59.99, "GBP", Locale.UK))
         assertEquals("R$32.90", money(32.9, "BRL", Locale.US))
-        assertEquals("IDR\u00A0409,000", money(409000.0, "IDR", Locale.US))
+        assertEquals("IDR\u00A0570,000", money(570000.0, "IDR", Locale.US))
         val india = Locale.forLanguageTag("en-IN")
-        assertEquals("₹2,199", money(2199.0, "INR", india))
-        assertEquals("₹183", Subscriptions.Offer(true, "", 2199.0, "INR", 0).perMonth(india))
-        assertEquals("€5.83", Subscriptions.Offer(true, "", 69.99, "EUR", 0).perMonth(Locale.forLanguageTag("en-IE")))
+        assertEquals("₹3,000", money(3000.0, "INR", india))
+        fun perMonth(year: Double, currency: String, locale: Locale) = Subscriptions.Offer(true, "", year, currency, 0).perMonth(locale)
+        assertEquals("₹250", perMonth(3000.0, "INR", india))
+        assertEquals("€5.83", perMonth(69.99, "EUR", Locale.forLanguageTag("en-IE")))
+        assertEquals("$3.50", perMonth(42.0, "USD", Locale.US))
+        assertEquals("$12.50", perMonth(150.0, "AUD", Locale.forLanguageTag("en-AU")))
+        assertEquals("DKK\u00A046", perMonth(549.0, "DKK", Locale.US))
     }
 
     @Test fun `on sale the store's own price shows`() {

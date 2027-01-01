@@ -65,10 +65,11 @@ object Subscriptions {
         /** "£59.99 a year" */
         val pricePerPeriod get() = "$price a ${if (yearly) "year" else "month"}"
 
-        /** A yearly price by the month: "£5", "€5.83", "₹183". */
+        /** A yearly price by the month: "£5", "$3.50", "₹250". */
         fun perMonth(locale: Locale = Locale.getDefault()): String {
-            val unit = if (amount == Math.rint(amount)) 1 else 100
-            return money(Math.round(amount / 12 * unit).toDouble() / unit, currency, locale)
+            val month = amount / 12
+            val unit = if (amount == Math.rint(amount) && month >= 30) 1 else 100 // "46 kr" is close enough, "$4" isn't
+            return money(Math.round(month * unit).toDouble() / unit, currency, locale)
         }
     }
 
