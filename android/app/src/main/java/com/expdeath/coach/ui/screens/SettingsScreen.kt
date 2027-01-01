@@ -10,15 +10,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,16 +36,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.expdeath.coach.BuildConfig
 import com.expdeath.coach.account.Account
+import com.expdeath.coach.account.ProRegion
 import com.expdeath.coach.account.Subscriptions
 import com.expdeath.coach.app.AppSheet
 import com.expdeath.coach.app.AppState
@@ -657,14 +665,16 @@ private val proFeatures = listOf(
 private fun ColumnScope.ProSection() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var offer by remember { mutableStateOf<Subscriptions.Offer?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var offers by remember { mutableStateOf(if (Subscriptions.enabled) emptyList() else Subscriptions.plannedOffers(ProRegion.here())) }
+    var yearly by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(Subscriptions.enabled) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        offer = try { Subscriptions.monthlyOffer() } catch (_: Exception) { null }
+    if (Subscriptions.enabled) LaunchedEffect(Unit) {
+        offers = try { Subscriptions.offers() } catch (_: Exception) { emptyList() }
         loading = false
     }
+    val o = offers.firstOrNull { it.yearly == yearly } ?: offers.firstOrNull() // the picked plan
     if (Cloud.proActive) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusPill(if (Cloud.proTrial) "Pro · free trial" else "Pro", Theme.green)
@@ -686,22 +696,22 @@ private fun ColumnScope.ProSection() {
             .border(1.dp, Theme.amber.copy(alpha = 0.35f), androidx.compose.foundation.shape.RoundedCornerShape(Theme.radius)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Title("COACH Pro", 26f)
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            T(offer?.price ?: "$4.99", Theme.head(34f, FontWeight.Bold), Theme.amberText)
-            CapsText("/ month", modifier = Modifier.padding(bottom = 6.dp))
-            (offer?.trial ?: if (Subscriptions.enabled) null else "7 days")?.let { Box(Modifier.offset(y = (-4).dp)) { StatusPill("$it free", Theme.green, dot = false) } }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Title("COACH Pro", 26f)
+            if (o != null && o.trialDays > 0) StatusPill("${o.trialDays}-day free trial", Theme.green, dot = false)
+        }
+        if (offers.isNotEmpty()) SideBySide(10.dp, Modifier.padding(vertical = 4.dp).selectableGroup()) {
+            for (p in offers) PlanCard(p, p == o, Subscriptions.saving(offers)) { yearly = p.yearly }
         }
         for (f in proFeatures) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(sf("checkmark.circle.fill"), null, tint = Theme.green, modifier = Modifier.size(18.dp))
             T(f, Theme.body(14f), Theme.textBody)
         }
     }
-    val o = offer
     when {
         !Subscriptions.enabled -> T("Coming soon.", Theme.body(14f), Theme.amberText)
         o != null -> {
-            BigButton(if (busy) "Opening Google Play…" else o.trial?.let { "Start $it free trial" } ?: "Subscribe for ${o.price}/month", enabled = !busy) {
+            BigButton(if (busy) "Opening Google Play…" else if (o.trialDays > 0) "Start ${o.trialDays}-day free trial" else "Subscribe for ${o.pricePerPeriod}", enabled = !busy) {
                 val act = CoachApplication.activity ?: return@BigButton
                 scope.launch {
                     busy = true; msg = ""
@@ -714,7 +724,7 @@ private fun ColumnScope.ProSection() {
                     busy = false
                 }
             }
-            T("${o.trial?.let { "Free for $it, then " } ?: ""}${o.price} a month. Renews automatically until you cancel in Google Play → Payments & subscriptions${if (o.trial == null) "" else " — cancel during the trial and you won't be charged"}.", Theme.meta(12f), Theme.muted)
+            T("${if (o.trialDays > 0) "Free for ${o.trialDays} days, then " else ""}${o.pricePerPeriod}. Renews automatically until you cancel in Google Play → Payments & subscriptions${if (o.trialDays > 0) " — cancel during the trial and you won't be charged" else ""}.", Theme.meta(12f), Theme.muted)
         }
         loading -> androidx.compose.material3.CircularProgressIndicator(color = Theme.amber)
         else -> T("COACH Pro isn't available right now — try again later.", Theme.body(14f), Theme.muted)
@@ -731,6 +741,44 @@ private fun ColumnScope.ProSection() {
         }
         TextButtonC("Terms", style = Theme.body(13.5f)) { openUrl(ctx, Subscriptions.termsURL) }
         TextButtonC("Privacy", style = Theme.body(13.5f)) { openUrl(ctx, Subscriptions.privacyURL) }
+    }
+}
+
+/** One plan on the Pro offer: a radio button with its price. */
+@Composable
+private fun PlanCard(offer: Subscriptions.Offer, on: Boolean, saving: Int, pick: () -> Unit) {
+    val shape = RoundedCornerShape(Theme.radiusSm)
+    Column(
+        Modifier.clip(shape).background(if (on) Theme.amberBg else Color.Transparent).border(1.5.dp, if (on) Theme.amber else Theme.border, shape)
+            .selectable(on, role = Role.RadioButton, onClick = pick).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            CapsText(if (offer.yearly) "Yearly" else "Monthly", modifier = Modifier.weight(1f))
+            Icon(sf(if (on) "largecircle.fill.circle" else "circle"), null, Modifier.size(20.dp), if (on) Theme.amber else Theme.dim)
+        }
+        // a plain space, so a price too wide for the card wraps after the currency
+        T(offer.price.replace('\u00A0', ' '), Theme.head(28f, FontWeight.Bold), if (on) Theme.amberText else Theme.text)
+        T(if (offer.yearly) "${offer.perMonth()} a month" else "a month", Theme.meta(13.5f), Theme.muted)
+        if (offer.yearly && saving > 0) StatusPill("Save $saving%", Theme.amberText, dot = false)
+    }
+}
+
+/** Equal columns; under each other when one needs more width than that. */
+@Composable
+private fun SideBySide(spacing: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Layout(content, modifier.fillMaxWidth()) { items, room ->
+    val gap = spacing.roundToPx()
+    val column = (room.maxWidth - gap * (items.size - 1)) / items.size
+    if (items.all { it.maxIntrinsicWidth(Constraints.Infinity) <= column }) {
+        val height = items.maxOf { it.maxIntrinsicHeight(column) }
+        val placed = items.map { it.measure(Constraints.fixed(column, height)) }
+        layout(room.maxWidth, height) { placed.forEachIndexed { i, p -> p.placeRelative(i * (column + gap), 0) } }
+    } else {
+        val placed = items.map { it.measure(Constraints.fixedWidth(room.maxWidth)) }
+        layout(room.maxWidth, placed.sumOf { it.height } + gap * (placed.size - 1)) {
+            var y = 0
+            for (p in placed) { p.placeRelative(0, y); y += p.height + gap }
+        }
     }
 }
 

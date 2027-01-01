@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Star
@@ -266,6 +267,7 @@ fun sf(name: String): ImageVector = when (name) {
     "square.stack.3d.up" -> Icons.Outlined.Layers
     "plus.circle" -> Icons.Outlined.AddCircleOutline
     "circle" -> Icons.Outlined.RadioButtonUnchecked
+    "largecircle.fill.circle" -> Icons.Filled.RadioButtonChecked
     "xmark.circle.fill" -> Icons.Filled.Cancel
     "text.magnifyingglass" -> Icons.Outlined.ManageSearch
     "exclamationmark.icloud" -> Icons.Outlined.CloudOff

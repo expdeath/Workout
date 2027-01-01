@@ -19,6 +19,7 @@ import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Length
 import com.expdeath.coach.BuildConfig
 import com.expdeath.coach.account.Account
+import com.expdeath.coach.account.ProRegion
 import com.expdeath.coach.models.Checkin
 import com.expdeath.coach.models.FinishInfo
 import com.expdeath.coach.models.HealthRow
@@ -87,6 +88,8 @@ object DebugSeed {
             finished = true, fin = FinishInfo(7, "", "Felt strong"),
             debrief = "Good pressing volume today — chest and shoulders both moved well. Next time, add a set to incline press since reps were easy across the board.",
         ))
+        // `COACH_DEBUG_COUNTRY=IN`: COACH Pro at another country's price
+        ProRegion.debugCountry = intent.getStringExtra("COACH_DEBUG_COUNTRY")
         // a trainer's workout scheduled today + a daily add-on
         if (intent.getStringExtra("COACH_DEBUG_WORKOUTS") == "1") {
             val wd = LocalDate.now().dayOfWeek.value % 7

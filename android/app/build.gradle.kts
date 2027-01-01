@@ -76,6 +76,9 @@ android {
         buildConfig = true
     }
 
+    // COACH Pro's planned prices, shared with the website and the iPhone app
+    sourceSets["main"].assets.srcDir("../../src/pricing")
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }

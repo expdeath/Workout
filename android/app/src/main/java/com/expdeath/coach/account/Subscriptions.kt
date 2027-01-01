@@ -6,6 +6,7 @@ import android.net.Uri
 import com.expdeath.coach.app.CoachApplication
 import com.expdeath.coach.sync.Cloud
 import com.revenuecat.purchases.Package
+import com.revenuecat.purchases.PackageType
 import com.revenuecat.purchases.PurchaseParams
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesConfiguration
@@ -16,6 +17,7 @@ import com.revenuecat.purchases.awaitOfferings
 import com.revenuecat.purchases.awaitPurchase
 import com.revenuecat.purchases.awaitRestore
 import com.revenuecat.purchases.models.Period
+import java.util.Locale
 
 /** COACH Pro on Android — Google Play subscriptions through RevenueCat
  *  (the website sells the same entitlement through RevenueCat Web Billing,
@@ -48,32 +50,59 @@ object Subscriptions {
         try { Purchases.sharedInstance.awaitLogOut() } catch (_: Exception) {}
     }
 
+    /** One of the two plans: yearly or monthly. */
     data class Offer(
-        val pkg: Package,
-        /** "$4.99" in the customer's own currency, from Google Play. */
+        val yearly: Boolean,
+        /** "£59.99" — Google Play's own text once Pro is on sale. */
         val price: String,
-        /** "7 days" when Play offers a free trial to this customer. */
-        val trial: String?,
-    )
+        val amount: Double,
+        val currency: String,
+        /** 0 when this customer can't have a free trial. */
+        val trialDays: Int,
+        /** What to buy; null until Pro is on sale. */
+        val pkg: Package? = null,
+    ) {
+        /** "£59.99 a year" */
+        val pricePerPeriod get() = "$price a ${if (yearly) "year" else "month"}"
 
-    suspend fun monthlyOffer(): Offer? {
-        if (!enabled) return null
-        val offerings = Purchases.sharedInstance.awaitOfferings()
-        val pkg = offerings.current?.monthly ?: offerings.current?.availablePackages?.firstOrNull() ?: return null
-        val product = pkg.product
-        val trial = product.defaultOption?.freePhase?.billingPeriod?.let { p ->
-            val unit = when (p.unit) {
-                Period.Unit.DAY -> "day"; Period.Unit.WEEK -> "week"; Period.Unit.MONTH -> "month"; Period.Unit.YEAR -> "year"; else -> "day"
-            }
-            if (p.unit == Period.Unit.DAY && p.value == 7) "7 days" else "${p.value} $unit${if (p.value == 1) "" else "s"}"
+        /** A yearly price by the month: "£5", "€5.83", "₹183". */
+        fun perMonth(locale: Locale = Locale.getDefault()): String {
+            val unit = if (amount == Math.rint(amount)) 1 else 100
+            return money(Math.round(amount / 12 * unit).toDouble() / unit, currency, locale)
         }
-        return Offer(pkg, product.price.formatted, trial)
+    }
+
+    /** Google Play's plans for this customer, yearly first. */
+    suspend fun offers(): List<Offer> {
+        val current = Purchases.sharedInstance.awaitOfferings().current
+        return listOfNotNull(current?.annual, current?.monthly).map(::offer)
+    }
+
+    /** What shows until Pro is on sale. */
+    fun plannedOffers(r: ProRegion): List<Offer> = listOf(true to r.yearly, false to r.monthly).map { (yearly, amount) ->
+        Offer(yearly, money(amount, r.currency), amount, r.currency, trialDays = 7)
+    }
+
+    fun offer(pkg: Package): Offer {
+        val price = pkg.product.price
+        // Play only returns the trial to customers who can still have one
+        val trialDays = pkg.product.defaultOption?.freePhase?.billingPeriod?.let { p ->
+            p.value * when (p.unit) { Period.Unit.WEEK -> 7; Period.Unit.MONTH -> 30; Period.Unit.YEAR -> 365; else -> 1 }
+        } ?: 0
+        return Offer(pkg.packageType == PackageType.ANNUAL, price.formatted, price.amountMicros / 1e6, price.currencyCode, trialDays, pkg)
+    }
+
+    /** What paying yearly saves over twelve months, in percent. */
+    fun saving(offers: List<Offer>): Int {
+        val year = offers.firstOrNull { it.yearly } ?: return 0
+        val month = offers.firstOrNull { !it.yearly } ?: return 0
+        return Math.round((1 - year.amount / (month.amount * 12)) * 100).toInt()
     }
 
     /** true = bought (the server is then asked to refresh); false = cancelled. */
     suspend fun purchase(activity: Activity, offer: Offer): Boolean {
         try {
-            Purchases.sharedInstance.awaitPurchase(PurchaseParams.Builder(activity, offer.pkg).build())
+            Purchases.sharedInstance.awaitPurchase(PurchaseParams.Builder(activity, offer.pkg ?: return false).build())
         } catch (e: PurchasesTransactionException) {
             if (e.userCancelled) return false
             throw e
