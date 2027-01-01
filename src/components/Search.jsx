@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon';
-import { PanelSheet, IconWell, useShell } from './Shell';
+import { ExercisePicture } from './BodyMap';
+import { PanelSheet, useShell } from './Shell';
 import { prRecords, muscleGroupOf, logMode } from '../utils/stats';
 import { fmtDate } from '../utils/helpers';
 import { listWorkouts, daysLabel } from '../utils/workouts';
@@ -50,8 +51,8 @@ function useResults(q, history) {
 
 function Results({ res, onPick }) {
   const { openSession, openRecord, openWorkouts } = useShell();
-  if (!res) return <p className="search__hint">Search exercises, workouts and your log — e.g. “squat”, “push”, “Sept”.</p>;
-  if (!res.count) return <p className="search__hint">Nothing matches.</p>;
+  if (!res) return null;
+  if (!res.count) return <p className="search__hint">No matches</p>;
   const go = (fn) => () => {
     onPick();
     fn();
@@ -61,10 +62,10 @@ function Results({ res, onPick }) {
       {res.exercises.length > 0 && <div className="caps search__group">Exercises</div>}
       {res.exercises.map(({ name, rec }) => (
         <button key={name} className="search__row" onClick={go(() => openRecord(name))}>
-          <IconWell icon="emoji_events" size={30} />
+          <ExercisePicture name={name} size={40} />
           <span className="search__text">
             <span className="search__title">{name}</span>
-            <span className="search__sub">{muscleGroupOf(name)}{rec?.count ? ` · ${rec.count} sets logged` : ''}</span>
+            <span className="search__sub">{rec?.count ? `${rec.count} sets` : muscleGroupOf(name)}</span>
           </span>
           {rec?.weight && <span className="caps search__val">{rec.weight.w} kg × {rec.weight.reps || '?'}</span>}
         </button>
@@ -72,7 +73,7 @@ function Results({ res, onPick }) {
       {res.workouts.length > 0 && <div className="caps search__group">My workouts</div>}
       {res.workouts.map((w) => (
         <button key={w.id} className="search__row" onClick={go(() => openWorkouts(w.id))}>
-          <IconWell icon="edit_note" size={30} />
+          <ExercisePicture name={w.exercises[0]?.name || w.name} size={40} />
           <span className="search__text">
             <span className="search__title">{w.name}</span>
             <span className="search__sub">{[w.source === 'trainer' ? w.trainer || 'Trainer' : 'Mine', daysLabel(w), `${w.exercises.length} exercises`].filter(Boolean).join(' · ')}</span>
@@ -82,7 +83,7 @@ function Results({ res, onPick }) {
       {res.sessions.length > 0 && <div className="caps search__group">Sessions</div>}
       {res.sessions.map((s) => (
         <button key={s.id || s.date} className="search__row" onClick={go(() => openSession(s))}>
-          <IconWell icon="fitness_center" size={30} />
+          <ExercisePicture name={s.plan?.exercises?.[0]?.name || ''} sessionType={s.plan?.sessionType} size={40} />
           <span className="search__text">
             <span className="search__title">{sessionName(s)}</span>
             <span className="search__sub">{fmtDate(s.date)}{s.durationMin ? ` · ${s.durationMin} min` : ''}{s.fin?.rpe ? ` · RPE ${s.fin.rpe}` : ''}</span>

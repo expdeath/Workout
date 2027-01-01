@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
 import { signInWithGoogle, signInWithApple, APPLE_SIGN_IN } from '../db/cloud';
+import { BodyPair } from '../components/BodyMap';
+import { litColors } from '../utils/muscles';
+
+const BODY = litColors(['chest', 'shoulders', 'rearDelts', 'lats', 'quads', 'hamstrings'], ['abs', 'traps', 'glutes', 'calves']);
 
 // Sign-in gate. Any Google account gets in: the first sign-in creates
 // its account (src/db/cloud.js signUp), later ones reopen it.
@@ -25,9 +29,7 @@ export default function Login({ error: bootError, onSignedIn }) {
     <div className="screen">
       <div className="center-fill" style={{ padding: 24, textAlign: 'center' }}>
         <div className="brand">COACH</div>
-        <p className="body" style={{ marginTop: 10, color: 'var(--muted)' }}>
-          Your AI training coach.
-        </p>
+        <div style={{ marginTop: 28 }}><BodyPair lit={BODY} height={240} /></div>
         {error && (
           <p className="body" style={{ marginTop: 14, color: 'var(--amber)' }}>
             {error}
@@ -48,7 +50,7 @@ export default function Login({ error: bootError, onSignedIn }) {
           </button>
         )}
         <p className="body" style={{ marginTop: 16, fontSize: 12.5, color: 'var(--dim)' }}>
-          Any Google account works — new here? Your account is created on first sign-in.
+          New here? Signing in creates your account.
         </p>
         <p className="body" style={{ marginTop: 10, fontSize: 12.5 }}>
           <a className="link" href="./privacy.html" target="_blank" rel="noopener noreferrer">Privacy</a> ·{' '}

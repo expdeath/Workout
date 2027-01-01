@@ -100,6 +100,7 @@ const empty = () => ({
 let mirror = empty();
 let current = null; // { accountId, name, admin, selfServe, email, uid }
 let unsubs = [];
+const wroteAt = new Map(); // state key → `updatedAt` of this tab's newest write
 const listeners = new Set();
 
 /** Called with a reason string whenever the mirror changes. */
@@ -194,7 +195,7 @@ export async function startSession(user) {
 
   watch(doc(db, acctPath()), (s) => { mirror.account = s.exists() ? s.data() : null; }, 'account');
   watch(doc(db, 'entitlements', current.accountId), (s) => { mirror.pro = s.exists() ? s.data() : null; }, 'pro');
-  // the shared key is for invited accounts; self-serve ones bring their own
+  // the shared key is for invited accounts only
   if (!current.selfServe) watch(doc(db, 'config/shared'), (s) => { mirror.shared = s.exists() ? s.data() : {}; }, 'shared');
   watch(col('sessions'), (ch) => {
     const v = decodeValue(ch.doc.data());
@@ -215,6 +216,9 @@ export async function startSession(user) {
     const key = ch.doc.id;
     if (ch.type === 'removed') return void mirror.state.delete(key);
     const data = ch.doc.data();
+    // cloudSetState already put our own writes in the mirror; the echo of one
+    // can arrive after a newer one and undo it (typing "62.5" → "62")
+    if (ch.doc.metadata.hasPendingWrites && data.updatedAt < wroteAt.get(key)) return;
     // aiSettings is stored as the object itself; every other key wraps it
     mirror.state.set(key, key === 'aiSettings' ? decodeValue(data) : decodeValue(data.value));
   }, 'state');
@@ -228,6 +232,7 @@ export function stopSession() {
   unsubs = [];
   current = null;
   mirror = empty();
+  wroteAt.clear();
 }
 
 // ── Reads (synchronous, from the mirror) ─────────────────────────
@@ -296,6 +301,7 @@ export function cloudSetState(key, value) {
   mirror.state.set(key, value);
   notify('state');
   const data = key === 'aiSettings' ? encodeValue(value) : { value: encodeValue(value), updatedAt: Date.now() };
+  if (key !== 'aiSettings') wroteAt.set(key, data.updatedAt);
   return bg(setDoc(ref, data), `state ${key}`);
 }
 
@@ -353,10 +359,10 @@ export async function cloudCountEvents() {
 }
 
 /** Batched writes, ≤450 ops per batch (Firestore caps at 500). */
-async function inBatches(ops) {
-  for (let i = 0; i < ops.length; i += 450) {
+async function inBatches(ops, size = 450) {
+  for (let i = 0; i < ops.length; i += size) {
     const b = writeBatch(db);
-    for (const op of ops.slice(i, i + 450)) op(b);
+    for (const op of ops.slice(i, i + size)) op(b);
     await b.commit();
   }
 }
@@ -383,17 +389,21 @@ export async function cloudReplaceData(backup) {
   // wins), and one refused write fails its whole batch — skip them here
   const deleted = new Set([...mirror.deletedIds.keys(), ...backup.deletedIds.map((d) => d.id)]);
   let skipped = 0;
+  const sessionOps = [];
   for (const s of backup.sessions) {
     const cur = mirror.sessions.get(s.id);
     if (deleted.has(s.id) || (cur && (cur.updatedAt || 0) > (s.updatedAt || 0))) {
       skipped++;
       continue;
     }
-    ops.push((b) => b.set(doc(db, acctPath('sessions', docId(s.id))), encodeValue(s)));
+    sessionOps.push((b) => b.set(doc(db, acctPath('sessions', docId(s.id))), encodeValue(s)));
   }
   for (const h of backup.health) ops.push((b) => b.set(doc(db, acctPath('health', docId(h.date))), encodeValue(h)));
   for (const e of backup.events) ops.push((b) => b.set(doc(db, acctPath('events', eventDocId(e))), encodeValue(e)));
   await inBatches(ops);
+  // small batches: the rules look up each session's deletion marker, and
+  // refuse a batch that needs more than 20 lookups
+  await inBatches(sessionOps, 15);
   return { skipped };
 }
 

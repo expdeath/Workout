@@ -1,6 +1,6 @@
 // ── COACH server (Firebase Functions, europe-west2) ─────────────────
-// coach       — COACH Pro's AI: the apps send the Gemini request they'd
-//               otherwise send with their own key; this checks the
+// coach       — COACH Pro's AI: the apps send the Gemini request here
+//               instead of straight to Google; this checks the
 //               sign-in, Pro status, AI consent and the daily limit, then
 //               forwards it with the owner's key (a secret — never in an app).
 // revenuecat  — RevenueCat webhook: any purchase/renewal/expiry event

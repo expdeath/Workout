@@ -15,7 +15,7 @@ import {
   mondayOf,
   muscleGroupOf,
 } from './stats.js';
-import { daysAgoStr, todayStr, fmtDate, setLogged } from './helpers.js';
+import { daysAgoStr, todayStr, isoDay, fmtDate, setLogged } from './helpers.js';
 import { estimateSessionCalories } from './calories.js';
 import { getAISettings } from './storage.js';
 
@@ -137,6 +137,18 @@ export function averageRPE(plan) {
   return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 2) / 2;
 }
 
+/** What a finished session really was: minutes, distance, weight lifted and
+ *  your own effort rating (0 = not known). */
+export function doneStats(s) {
+  const exercises = s.plan?.exercises || [];
+  const sets = (s.log || []).flat().filter(setLogged);
+  const sum = (k) => sets.reduce((a, x) => a + (parseFloat(x[k]) || 0), 0);
+  // a run counts the time you logged; anything else, start to finish
+  const cardio = exercises.length > 0 && exercises.every((e) => logMode(e.name, s.plan.sessionType) === 'cardio');
+  const min = (cardio && sum('time')) || s.durationMin || sum('time');
+  return { min, km: sum('dist'), kg: sessionVolume(s), rpe: s.fin?.rpe || 0 };
+}
+
 /** 12400 → "12.4k" */
 export const kgShort = (kg) => (kg >= 1000 ? `${(kg / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(kg));
 
@@ -149,7 +161,7 @@ const MUSCLE_ORDER = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core'];
 export function muscleWeeks(history, n = 8) {
   const thisMonday = mondayOf(todayStr());
   const weeks = Array.from({ length: n }, (_, i) =>
-    new Date(new Date(thisMonday + 'T12:00:00').getTime() - (n - 1 - i) * 7 * 86400000).toISOString().slice(0, 10)
+    isoDay(new Date(thisMonday + 'T12:00:00').getTime() - (n - 1 - i) * 7 * 86400000)
   );
   const col = new Map(weeks.map((w, i) => [w, i]));
   const rows = new Map(MUSCLE_ORDER.map((g) => [g, Array(n).fill(0)]));

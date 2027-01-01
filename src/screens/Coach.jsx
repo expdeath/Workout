@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Icon from '../components/Icon';
+import { Caption } from '../components/Pictures';
 
 const STARTERS = [
-  'Shoulder feels off — what do I swap?',
-  'Too tired for legs. Alternatives?',
-  'How heavy should warm-up sets be?',
+  ['pain', 'Pain', 'Shoulder feels off — what do I swap?'],
+  ['battery_2_bar', 'Tired', 'Too tired for legs. Alternatives?'],
+  ['flame', 'Warm-up', 'How heavy should warm-up sets be?'],
 ];
 import { askCoach } from '../api/gemini';
 import { getAllHealth } from '../db/db';
@@ -62,7 +63,7 @@ export default function Coach({ history, todayPlan, onClose }) {
     } catch (e) {
       setError(
         /status|empty/i.test(e.message || '')
-          ? 'The coach didn’t answer — check your API key in Settings, then try again.'
+          ? 'The coach didn’t answer — try again.'
           : e.message || 'The coach is unreachable — try again.'
       );
     }
@@ -81,13 +82,17 @@ export default function Coach({ history, todayPlan, onClose }) {
         </div>
 
         <div className="chat-scroll">
-          {/* tap a starter instead of reading a paragraph of examples */}
-          {messages.length === 0 &&
-            STARTERS.map((q) => (
-              <button key={q} className="chat-starter" onClick={() => setInput(q)}>
-                {q}
-              </button>
-            ))}
+          {/* a tap fills in the whole question */}
+          {messages.length === 0 && (
+            <div className="chat-starters">
+              {STARTERS.map(([icon, word, q]) => (
+                <button key={q} className="chat-starter" aria-label={q} onClick={() => setInput(q)}>
+                  <Icon name={icon} size={28} fill style={{ color: 'var(--amber-text)' }} />
+                  <Caption size={13} color="var(--text-body)">{word}</Caption>
+                </button>
+              ))}
+            </div>
+          )}
           {messages.map((m, i) => (
             <div key={i} className={'chat-bubble' + (m.role === 'user' ? ' chat-bubble--user' : '')}>
               {m.text}
@@ -107,8 +112,8 @@ export default function Coach({ history, todayPlan, onClose }) {
             onChange={(e) => setInput(e.target.value.slice(0, 500))}
             onKeyDown={(e) => e.key === 'Enter' && send()}
           />
-          <button className="chat-send" onClick={send} disabled={busy || !input.trim()}>
-            ↑
+          <button className="chat-send" aria-label="Send" onClick={send} disabled={busy || !input.trim()}>
+            <Icon name="arrow_upward" size={22} />
           </button>
         </div>
       </div>

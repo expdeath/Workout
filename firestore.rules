@@ -6,7 +6,7 @@ rules_version = '2';
 // maps that email to one account. Owner-made entries (console /
 // scripts/migrate-to-firestore.js) are "invited" and share the owner's
 // Gemini key. Anyone else creates their own entry on first sign-in
-// (selfServe, accountId = their uid) and brings their own key. Setting
+// (selfServe, accountId = their uid); their AI coach is COACH Pro. Setting
 // blocked: true on an entry (console) turns that account off. The same guarantees
 // the old GitHub merge gave (src/db/sync.js mergeBackups) hold here:
 //   - a deleted session can never be recreated (deletion wins)
@@ -70,7 +70,8 @@ service cloud.firestore {
       allow create: if signedIn() && acct == request.auth.uid
         && request.resource.data.keys().hasOnly(['name', 'createdAt']);
       // name/backupMeta/migratedFrom are set by the migration; clients
-      // only maintain the GitHub backup settings and their own Gemini key
+      // only maintain the GitHub backup settings (and geminiKey, which no app
+      // offers any more)
       allow update: if owns(acct)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['github', 'geminiKey']);
       // account deletion (everything below is deleted first)

@@ -1,13 +1,16 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { LineChart, BarChart, TrainingHeatmap } from '../components/Charts';
-import { TabHeader, StatusPill, SectionHead, ProgressLine, Segmented, PageHero, KpiCard, IconWell, useDesktop } from '../components/Shell';
+import { TabHeader, ProgressLine, Segmented, PageHero, KpiCard, IconWell, useDesktop } from '../components/Shell';
 import Icon from '../components/Icon';
+import { Caption, Face, InfoButton, Ring } from '../components/Pictures';
+import { BodyPair, ExercisePicture } from '../components/BodyMap';
+import { musclesOfGroup } from '../utils/muscles';
 import { exerciseSeries, weeklyBuckets, weekStats, sessionVolume, muscleBalance, goalProgress, biggestMuscleGap, MUSCLE_FIX_TIPS } from '../utils/stats';
 import { getAllHealth } from '../db/db';
 import { getAISettings } from '../utils/storage';
 import { daysAgoStr } from '../utils/helpers';
 import { latestBodyWeightKg } from '../utils/calories';
-import { weeklyTarget, rangeSummary, compliance, deltaPercent, readiness, toneColor, muscleWeeks } from '../utils/dashboard';
+import { weeklyTarget, rangeSummary, compliance, deltaPercent, readiness, muscleWeeks } from '../utils/dashboard';
 
 const shortDate = (iso) =>
   new Date(iso + 'T12:00:00').toLocaleDateString(undefined, {
@@ -40,8 +43,8 @@ export default function Progress({ history }) {
   const start = daysAgoStr(days - 1);
   const inRange = useMemo(() => history.filter((s) => s.date >= start), [history, start]);
   const target = weeklyTarget(getAISettings());
-  const { streak } = weekStats(history, target);
-  const sum = rangeSummary(history, days, latestBodyWeightKg(healthLog));
+  const { streak } = useMemo(() => weekStats(history, target), [history, target]);
+  const sum = useMemo(() => rangeSummary(history, days, latestBodyWeightKg(healthLog)), [history, days, healthLog]);
   const delta = deltaPercent(sum.sessions, sum.prevSessions);
   const pct = compliance(history, weeks, target);
 
@@ -56,7 +59,7 @@ export default function Progress({ history }) {
   const balance = useMemo(() => muscleBalance(history), [history]);
   const goals = useMemo(() => goalProgress(history, getAISettings().goals), [history]);
 
-  const chartable = exerciseSeries(inRange).filter((s) => s.points.length >= 2).slice(0, 10);
+  const chartable = useMemo(() => exerciseSeries(inRange).filter((s) => s.points.length >= 2).slice(0, 10), [inRange]);
   const sel = chartable[Math.min(exIdx, chartable.length - 1)];
 
   const health = healthLog.filter((h) => h.date >= start).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -80,23 +83,14 @@ export default function Progress({ history }) {
 
   const consistency = (
     <div className="card">
-      <div className="row-between" style={{ alignItems: 'flex-start' }}>
-        <div>
-          <div className="hero-title" style={{ fontSize: 22 }}>Consistency</div>
-          <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>{desktop ? 'Every training day, last 12 months' : 'Daily training frequency'}</div>
-        </div>
-        <StatusPill text={`${pct}% compliance`} color={pct >= 80 ? 'var(--green)' : 'var(--amber-text)'} />
+      <div className="row-between" style={{ alignItems: 'center' }}>
+        <div className="hero-title" style={{ fontSize: 22 }}>Consistency</div>
+        <span role="img" aria-label={`${pct}% of your target of ${target} sessions a week`}>
+          <Ring fraction={pct / 100} size={46} color={pct >= 80 ? 'var(--green)' : undefined}><span className="ring__num">{pct}%</span></Ring>
+        </span>
       </div>
       <div style={{ margin: '12px 0 8px' }}>
         <TrainingHeatmap days={heatDays} weeks={desktop ? 52 : weeks} />
-      </div>
-      <div className="row-between" style={{ alignItems: 'center', fontSize: 12.5, color: 'var(--muted)' }}>
-        <span>Target: {target} sessions/wk</span>
-        <span className="heat-legend">
-          <span className="caps">Less</span>
-          {[0.4, 0.7, 1].map((o) => <i key={o} style={{ background: `rgba(245,158,11,${o})` }} />)}
-          <span className="caps">More</span>
-        </span>
       </div>
     </div>
   );
@@ -113,14 +107,9 @@ export default function Progress({ history }) {
     const d = Math.round((latest - first) * 10) / 10;
     return (
       <div className="card">
-        <div className="row-between" style={{ alignItems: 'flex-start' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              {isPR && <StatusPill text="New PR" color="var(--amber-text)" dot={false} />}
-              <span className="caps">Lift progression</span>
-            </div>
-            <div className="hero-title" style={{ fontSize: 22, marginTop: 4 }}>{sel.name}</div>
-          </div>
+        <div className="row-between" style={{ alignItems: 'center', gap: 12 }}>
+          <ExercisePicture name={sel.name} size={52} />
+          <div className="hero-title" style={{ fontSize: 22, flex: 1, minWidth: 0 }}>{sel.name}</div>
           {showE1 && (
             <div style={{ display: 'flex', gap: 4 }}>
               {[['w', 'Weight'], ['e', '1RM']].map(([v, l]) => (
@@ -132,9 +121,14 @@ export default function Progress({ history }) {
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, margin: '6px 0' }}>
           <span className="hero-title" style={{ fontSize: 36, color: 'var(--amber-text)' }}>{latest}</span>
           <span className="caps" style={{ color: 'var(--amber-text)', fontSize: 15 }}>kg</span>
-          <span className="caps" style={{ fontSize: 12, color: d >= 0 ? 'var(--green)' : 'var(--red)' }}>
-            {d >= 0 ? '+' : ''}{d} kg progression
+          <span className="trend" style={{ color: d >= 0 ? 'var(--green)' : 'var(--red)' }}>
+            <Icon name={d >= 0 ? 'trending_up' : 'trending_down'} size={20} /> {d >= 0 ? '+' : ''}{d}
           </span>
+          {isPR && (
+            <span className="trend" role="img" aria-label="New PR" style={{ color: 'var(--amber-text)' }}>
+              <Icon name="trophy" size={19} fill /> <Caption color="inherit" size={12.5}>record</Caption>
+            </span>
+          )}
         </div>
         <LineChart
           points={pts.map((p) => ({ label: shortDate(p.date), value: metric === 'e' ? p.e : p.w }))}
@@ -201,14 +195,17 @@ export default function Progress({ history }) {
     return (
       <div className="card">
         <div className="row-between" style={{ alignItems: 'center' }}>
-          <span className="caps"><Icon name="ecg_heart" size={18} style={{ color: 'var(--green)' }} /> Recovery &amp; {m.label}</span>
-          {ready && <StatusPill text={ready.tone === 'good' ? 'Optimal recovery' : ready.tone === 'ok' ? 'Steady' : 'Strained'} color={toneColor(ready.tone)} />}
+          <span className="icon-line" style={{ margin: 0 }}>
+            <Icon name="ecg_heart" size={20} style={{ color: 'var(--green)' }} /> <span className="caps">{m.label}</span>
+            <InfoButton text={m.desc} />
+          </span>
+          {ready && <span role="img" aria-label={`Recovery: ${ready.label}`}><Face mood={ready.tone === 'good' ? 1 : ready.tone === 'ok' ? 0 : -1} size={28} /></span>}
         </div>
         <div className="row-between" style={{ alignItems: 'baseline', margin: '6px 0' }}>
           <span><span className="hero-title" style={{ fontSize: 38 }}>{r1(latest)}</span> <span className="caps">{m.unit}</span></span>
           {avg != null && (
             <span className="caps" style={{ fontSize: 11, color: 'var(--green)' }}>
-              {latest - avg >= 0 ? '+' : ''}{r1(latest - avg)}{m.unit} vs 7d avg
+              {latest - avg >= 0 ? '+' : ''}{r1(latest - avg)} {m.unit} · 7 days
             </span>
           )}
         </div>
@@ -218,11 +215,10 @@ export default function Progress({ history }) {
             <button key={v} className={'chip' + (activeRec === v ? ' chip-on' : '')} onClick={() => setRecMode(v)}>{l}</button>
           ))}
         </div>
-        <p className="card__detail">{m.desc}</p>
       </div>
     );
   })() : (
-    <div className="foot-note">Recovery charts appear after two days of Health data.</div>
+    <div className="icon-line" style={{ color: 'var(--muted)' }}><Icon name="ecg_heart" size={20} /> Needs 2 days of Health data</div>
   );
 
   // ── phone ──
@@ -233,36 +229,21 @@ export default function Progress({ history }) {
         <TabHeader title="Progress" />
         {rangeSwitch}
         {empty ? (
-          <p className="body" style={{ color: 'var(--muted)', textAlign: 'center', padding: '60px 0' }}>
-            Log two sessions to unlock charts.
-          </p>
+          <div className="empty"><Icon name="chart" size={44} /><span>Two sessions unlock the charts</span></div>
         ) : (
           <>
             <div className="card summary-card">
-              <div>
-                <span className="caps">Sessions</span>
-                <b>{sum.sessions}</b>
-                <span className="caps" style={{ color: delta == null ? 'var(--muted)' : delta >= 0 ? 'var(--green)' : 'var(--red)' }}>
-                  {delta == null ? 'Logged' : `${delta >= 0 ? '↗ +' : '↘ '}${delta}%`}
-                </span>
-              </div>
-              <div>
-                <span className="caps">Volume</span>
-                <b>{tonnes(sum.volume)}T</b>
-                <span className="caps">Lifted</span>
-              </div>
-              <div>
-                <span className="caps">Streak</span>
-                <b>{streak}wk</b>
-                <span className="caps" style={{ color: streak ? 'var(--amber-text)' : 'var(--muted)' }}>{streak ? 'Active' : '—'}</span>
-              </div>
+              <SummaryCol icon="dumbbell" label="Sessions" value={sum.sessions} delta={delta} />
+              <SummaryCol icon="scale" label="Volume" value={`${tonnes(sum.volume)} t`} />
+              <SummaryCol icon="flame" label="Streak" value={`${streak} wk`} />
             </div>
             {consistency}
             {lift}
             {weekly}
             {balance.length > 0 && (
               <div className="card">
-                <SectionHead title="Muscle balance" trailing="14 days" trailingColor="var(--muted)" />
+                <BalanceHead />
+                <div style={{ textAlign: 'center', margin: '4px 0 12px' }}><BalanceBody balance={balance} height={220} /></div>
                 <BalanceBars balance={balance} />
               </div>
             )}
@@ -282,7 +263,7 @@ export default function Progress({ history }) {
       <PageHero
         kicker={`Last ${RANGE_NAMES[range]}`}
         title="Progress & analytics"
-        sub={empty ? 'Log two sessions to unlock charts.' : `${sum.sessions} sessions · ${tonnes(sum.volume)}t lifted · ${pct}% of your weekly target`}
+        sub={empty ? 'Two sessions unlock the charts.' : null}
       >
         {rangeSwitch}
       </PageHero>
@@ -294,11 +275,11 @@ export default function Progress({ history }) {
               label="Sessions"
               icon="fitness_center"
               value={sum.sessions}
-              note={delta == null ? 'Logged' : `${delta >= 0 ? '+' : ''}${delta}% vs prior`}
+              note={delta == null ? null : `${delta >= 0 ? '+' : ''}${delta}%`}
               noteColor={delta == null ? 'var(--muted)' : delta >= 0 ? 'var(--green)' : 'var(--red)'}
             />
             <KpiCard label="Volume lifted" icon="scale" value={tonnes(sum.volume)} unit="T" note={RANGE_NAMES[range]} />
-            <KpiCard label="Consistency streak" icon="local_fire_department" value={streak} unit="WK" note={streak ? 'Active' : 'Start one'} noteColor={streak ? 'var(--amber-text)' : 'var(--muted)'}>
+            <KpiCard label="Consistency streak" icon="local_fire_department" value={streak} unit="WK" >
               <div style={{ display: 'flex', gap: 5 }}>
                 {Array.from({ length: 8 }, (_, i) => (
                   <span key={i} style={{ flex: 1, height: 6, borderRadius: 3, background: i < Math.min(streak, 8) ? 'var(--amber)' : 'var(--bg-high)' }} />
@@ -316,7 +297,7 @@ export default function Progress({ history }) {
           </div>
 
           <div className="desk-grid desk-grid--2-1">
-            {lift || <div className="card"><span className="caps">Lift progression</span><p className="body" style={{ color: 'var(--muted)', marginTop: 8 }}>Log an exercise twice in this range to chart it.</p></div>}
+            {lift || <div className="card empty"><Icon name="chart" size={44} /><span>Two sessions of a lift draw its line</span></div>}
             {recovery}
           </div>
 
@@ -330,6 +311,38 @@ export default function Progress({ history }) {
       )}
     </div>
   );
+}
+
+const Vs = ({ delta }) => (delta == null ? null : (
+  <span className="summary-card__delta" style={{ color: delta >= 0 ? 'var(--green)' : 'var(--red)' }}>{delta >= 0 ? '+' : '−'}{Math.abs(delta)}%</span>
+));
+
+function SummaryCol({ icon, label, value, delta }) {
+  return (
+    <div role="img" aria-label={`${label}: ${value}${delta == null ? '' : `, ${delta >= 0 ? 'up' : 'down'} ${Math.abs(delta)} percent`}`}>
+      <Icon name={icon} size={24} fill style={{ color: 'var(--amber-text)' }} />
+      <b>{value}<Vs delta={delta} /></b>
+      <Caption size={12}>{label}</Caption>
+    </div>
+  );
+}
+
+const BalanceHead = () => (
+  <div className="row-between" style={{ alignItems: 'center' }}>
+    <span className="caps">14 days</span>
+    <InfoButton text="Brighter = more sets in the last 14 days. Red = not trained for 10 days or more." label="What the colors mean" />
+  </div>
+);
+
+/** Where your sets went, on a body: brighter = more, red = 10+ days ago. */
+function BalanceBody({ balance, height }) {
+  const max = Math.max(...balance.map((b) => b.sets), 1);
+  const lit = {};
+  for (const b of balance) {
+    const c = b.lastDaysAgo >= 10 ? 'var(--red)' : b.sets ? `color-mix(in srgb, var(--bg-input), var(--amber) ${Math.round(35 + 65 * (b.sets / max))}%)` : 'var(--body-idle)';
+    for (const spot of musclesOfGroup(b.group)) lit[spot] = c;
+  }
+  return <BodyPair lit={lit} height={height} label="Muscle balance" />;
 }
 
 function BalanceBars({ balance }) {
@@ -356,10 +369,7 @@ function MuscleWeekCard({ history, weeks }) {
   return (
     <div className="card">
       <div className="row-between" style={{ alignItems: 'flex-start' }}>
-        <div>
-          <span className="caps">Training load</span>
-          <div className="hero-title" style={{ fontSize: 22, marginTop: 2 }}>Sets per muscle group</div>
-        </div>
+        <div className="hero-title" style={{ fontSize: 22 }}>Sets per muscle</div>
         <span className="heat-legend">
           <span className="caps">Fewer</span>
           {[0.25, 0.55, 1].map((o) => <i key={o} style={{ background: `rgba(245,158,11,${o})` }} />)}
@@ -395,21 +405,23 @@ function BalanceSection({ balance, history }) {
   const max = Math.max(...balance.map((b) => b.sets), 1);
   return (
     <div className="card">
-      <div className="row-between" style={{ alignItems: 'flex-start', gap: 16 }}>
-        <div>
-          <span className="caps">Muscle balance · 14 days</span>
-          <div className="hero-title" style={{ fontSize: 22, marginTop: 2 }}>Where your sets went</div>
-        </div>
+      <div className="row-between" style={{ alignItems: 'center', gap: 16 }}>
+        <span className="icon-line" style={{ margin: 0 }}>
+          <span className="caps">14 days</span>
+          <InfoButton text="Brighter = more sets in the last 14 days. Red = not trained for 10 days or more." label="What the colors mean" />
+        </span>
         {gap && (
           <div className="gap-alert">
             <IconWell icon="warning" tint="var(--red)" size={30} />
             <span>
-              <b>{gap.group}</b> not trained for {gap.lastDaysAgo} days
+              <b>{gap.group}</b> · {gap.lastDaysAgo} days
               {MUSCLE_FIX_TIPS[gap.group] && <span className="gap-alert__tip"> · try {MUSCLE_FIX_TIPS[gap.group]}</span>}
             </span>
           </div>
         )}
       </div>
+      <div className="balance-split">
+      <BalanceBody balance={balance} height={280} />
       <div className="balance-tiles">
         {balance.map((b) => {
           const late = b.lastDaysAgo != null && b.lastDaysAgo >= 10;
@@ -423,7 +435,7 @@ function BalanceSection({ balance, history }) {
                 <ProgressLine fraction={Math.max(b.sets / max, b.sets ? 0.06 : 0)} color={late ? 'var(--red)' : 'var(--amber)'} height={6} />
               </div>
               <div className="row-between" style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                <span>{b.volume ? `${b.volume.toLocaleString()} kg` : 'No weighted sets'}</span>
+                <span>{b.volume ? `${b.volume.toLocaleString()} kg` : '—'}</span>
                 <span style={late ? { color: 'var(--red)' } : undefined}>
                   {b.lastDaysAgo === 0 ? 'Today' : b.lastDaysAgo != null ? `${b.lastDaysAgo}d ago` : '—'}
                 </span>
@@ -431,6 +443,7 @@ function BalanceSection({ balance, history }) {
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );

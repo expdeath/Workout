@@ -17,15 +17,20 @@ moves to native HealthKit in the iOS app (the Shortcut → GitHub
 allowlist/{email}                  { accountId, name, admin, selfServe?, blocked?, createdAt? }
 config/shared                      { geminiKey }                   read: invited accounts only
 accounts/{accountId}               { name, backupMeta{app,version}, github{repo,token},
-                                     geminiKey (self-serve only),
+                                     geminiKey (self-serve, saved before 2027),
                                      migratedFrom{repo,at,inboxFiles}, createdAt }
-accounts/{a}/sessions/{id}          one workout — same object as before
+accounts/{a}/sessions/{id}          one workout — same object as before. From a phone's Health app:
+                                     origin "health", originName (the watch or app), and on any
+                                     session kcal / avgHr as measured by a watch
 accounts/{a}/health/{date}          one day of Watch data
 accounts/{a}/deletedIds/{id}        { id, at } — permanent deletion marker
 accounts/{a}/events/{iso|type}      one event-log entry (id = the merge dedupe key)
 accounts/{a}/state/aiSettings       profile / routine / goals / equipment / cueNotes / barKg / plates
 accounts/{a}/state/{key}            today · weeklyReview · monthlyReport · chat-YYYY-MM-DD ·
                                      healthText-YYYY-MM-DD   (formerly browser-only)
+                                     healthArchive-YYYY: daily Health numbers older than a year
+                                     (JSON text, one sorted list per year; the last 365 days are
+                                     health/{date} documents)
 accounts/{a}/feedback/{auto}        { text, name, at }
 ```
 
@@ -53,8 +58,10 @@ Any Google account can sign in. On first sign-in the client
 selfServe: true, createdAt }` and `accounts/{uid}` = `{ name,
 createdAt }`; the rules accept exactly that shape and nothing else.
 Entries the owner adds by hand (no `selfServe`) are **invited**: they
-read the shared Gemini key. Self-serve accounts never see it — they
-save their own in `accounts/{id}.geminiKey` (Settings → AI Coach).
+read the shared Gemini key. Self-serve accounts never see it — they get
+the AI coach with COACH Pro. One that saved a key of its own while the
+apps still offered that (until 2027-01-01) keeps using it, from
+`accounts/{id}.geminiKey`.
 To turn an account off, set `blocked: true` on its allowlist entry
 in the console (deleting the entry would just let it sign up again).
 
@@ -118,3 +125,7 @@ their full git history, so the pre-migration state stays recoverable.
 When the Watch sends `ExerciseMin:` with no value, `parseHealthNumbers`
 reads the next metric's number (e.g. 2026-09-16 stored
 `exerciseMin: 1.54`, which is actually `distKm`). Migrated as-is.
+
+**Writing many sessions at once:** the session rule looks up each session's
+deletion marker, and Firestore refuses a batch that needs more than 20
+lookups. Send sessions in batches of 15 (restoring a backup, the Health sync).

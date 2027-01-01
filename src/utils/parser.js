@@ -53,7 +53,9 @@ export function validatePlan(p) {
   }
   p.warmup = Array.isArray(p.warmup) ? p.warmup : [];
   p.cooldown = Array.isArray(p.cooldown) ? p.cooldown : [];
-  p.recoveryScore = Math.max(0, Math.min(100, Number(p.recoveryScore) || 50));
+  // a score the coach left out stays out — never a made-up 50
+  const score = p.recoveryScore == null || p.recoveryScore === '' ? NaN : Number(p.recoveryScore);
+  p.recoveryScore = Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : null;
   p.estTimeMin = Number(p.estTimeMin) || 60;
   p.reasoning = p.reasoning || 'Session chosen from your check-in and recent log.';
   p.concerns = p.concerns || '';

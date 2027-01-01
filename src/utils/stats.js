@@ -6,13 +6,13 @@ const DAY = 86400000;
 
 const dateMs = (iso) => new Date(iso + 'T12:00:00').getTime();
 
-import { setLogged, fmtSet } from './helpers.js';
+import { setLogged, fmtSet, isoDay, todayStr } from './helpers.js';
 
 /** Monday (ISO date string) of the week containing the given date. */
 export function mondayOf(iso) {
   const d = new Date(iso + 'T12:00:00');
   const shift = (d.getDay() + 6) % 7; // Mon=0 … Sun=6
-  return new Date(d.getTime() - shift * DAY).toISOString().slice(0, 10);
+  return isoDay(d.getTime() - shift * DAY);
 }
 
 function bestSetWeight(session, exIndex) {
@@ -74,12 +74,10 @@ export function exerciseSeries(history) {
  * Returns [{ start, count, volume }].
  */
 export function weeklyBuckets(history, n = 8) {
-  const thisMonday = mondayOf(new Date().toISOString().slice(0, 10));
+  const thisMonday = mondayOf(todayStr());
   const buckets = [];
   for (let i = n - 1; i >= 0; i--) {
-    const start = new Date(dateMs(thisMonday) - i * 7 * DAY)
-      .toISOString()
-      .slice(0, 10);
+    const start = isoDay(dateMs(thisMonday) - i * 7 * DAY);
     buckets.push({ start, count: 0, volume: 0 });
   }
   const index = new Map(buckets.map((b, i) => [b.start, i]));
@@ -120,13 +118,11 @@ export function weekStats(history, target = 3) {
     const wk = mondayOf(s.date);
     counts.set(wk, (counts.get(wk) || 0) + 1);
   }
-  const thisMonday = mondayOf(new Date().toISOString().slice(0, 10));
+  const thisMonday = mondayOf(todayStr());
   const thisWeek = counts.get(thisMonday) || 0;
   let streak = thisWeek >= target ? 1 : 0;
   for (let i = 1; ; i++) {
-    const wk = new Date(dateMs(thisMonday) - i * 7 * DAY)
-      .toISOString()
-      .slice(0, 10);
+    const wk = isoDay(dateMs(thisMonday) - i * 7 * DAY);
     if ((counts.get(wk) || 0) >= target) streak++;
     else break;
   }
