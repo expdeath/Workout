@@ -42,8 +42,11 @@ twin of this page is docs/app-store.md.
    - Privacy policy URL, account-deletion URL, content rating, target
      audience (not children), ads: none.
 5. **COACH Pro on Play** (needed before launch: Pro is the only way a new
-   user gets the AI coach): create the subscription (same `pro`
-   entitlement in RevenueCat), put RevenueCat's Google public key into
+   user gets the AI coach): create the subscription with a yearly and a
+   monthly base plan, each with a 7-day free trial for new customers. Set
+   the US price for every country, then correct the ones in
+   [pro-prices.md](pro-prices.md). In RevenueCat, add both to the `pro`
+   entitlement, and put its Google public key into
    `Subscriptions.googleAPIKey` (`android/.../account/Subscriptions.kt`).
 6. **Listing**: 512px icon, 1024×500 feature graphic, phone screenshots,
    short + full description.
