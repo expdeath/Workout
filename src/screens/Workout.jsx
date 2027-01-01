@@ -157,7 +157,7 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
         caution,
         options: [],
         applied: [],
-        error: 'Couldn’t reach the coach — try again in a moment.',
+        error: e.final ? e.message : 'Couldn’t reach the coach — try again in a moment.',
       });
     }
   }

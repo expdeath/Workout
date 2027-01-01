@@ -41,18 +41,20 @@ const finalError = (message) => Object.assign(new Error(message), { final: true 
 /**
  * One Gemini request. COACH Pro → the COACH server (functions/index.js),
  * which adds the owner's key; otherwise straight to Google with the
- * account's saved key (already in init.headers). A refused key and the
- * server's own refusals (not Pro, consent off, today's limit) come back as
- * a final Error, so the callers' model fallback doesn't retry them.
+ * account's saved key (already in init.headers). `kind` is what it's for —
+ * plan, build, harder, chat or note — because the server's daily limits
+ * differ per kind. A refused key and the server's own refusals (not Pro,
+ * consent off, today's limit) come back as a final Error, so the callers'
+ * model fallback doesn't retry them.
  */
-async function geminiFetch(model, init) {
+async function geminiFetch(kind, model, init) {
   const pro = cloudProActive();
   const r = pro
     ? await fetch(`${FUNCTIONS_BASE}/coach`, {
         method: 'POST',
         signal: init.signal,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await cloudIdToken()}` },
-        body: JSON.stringify({ model, body: JSON.parse(init.body) }),
+        body: JSON.stringify({ kind, day: todayStr(), model, body: JSON.parse(init.body) }),
       })
     : await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, init);
   if (![400, 401, 402, 403].includes(r.status)) return r;
@@ -392,18 +394,19 @@ BASE WORKOUT DATABASE:
 ${(getAISettings().routine || '').trim() || WORKOUT_DB}`;
 }
 
-// Models to try in order — if one is overloaded, try the next.
-// 3.5 Flash is the primary; the lite fallback has higher rate limits if
-// it's busy. 2.5 Flash was dropped — Google now 404s it for new API keys.
+// Models to try in order — if one is overloaded, try the next. The full 3.6
+// costs three to six times as much as the lite ones, so it only steps in for a
+// session plan when both are busy. Same list: functions/index.js.
 const MODELS = [
-  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
   'gemini-3.6-flash',
 ];
 
-// 3.5+ Flash models take thinkingLevel; the default (medium) burns tokens
-// and used to truncate responses.
-const supportsThinkingLevel = (model) => /^gemini-3\.[5-9]-flash$/.test(model);
+// 3.5+ Flash models take thinkingLevel. Left to themselves the full ones think
+// at length (medium), which burns tokens and used to truncate responses, and
+// the lite ones hardly at all (minimal), which is little for a session plan.
+const supportsThinkingLevel = (model) => /^gemini-3\.[5-9]-flash(-lite)?$/.test(model);
 
 /**
  * Call Google Gemini API to generate a workout plan.
@@ -421,7 +424,7 @@ async function callGemini(checkin, history, model = MODELS[0], healthLog = []) {
   let response;
   try {
     console.log(`[COACH] Calling Gemini API (model: ${model})...`);
-    response = await geminiFetch(model,
+    response = await geminiFetch('plan', model,
       {
         method: 'POST',
         signal: AbortSignal.timeout(60000),
@@ -561,7 +564,8 @@ function sleep(ms) {
 }
 
 // ── Small plain-text calls (debrief, weekly review) ──────────────
-// Non-critical: single attempt + one model fallback, 20s timeout.
+// Non-critical: single attempt + one model fallback, 20s timeout. The app
+// asks for these by itself, so the server counts them apart ("note").
 
 async function callGeminiText(userMsg, maxTokens, eventType) {
   requireAIConsent();
@@ -572,7 +576,7 @@ async function callGeminiText(userMsg, maxTokens, eventType) {
   for (const model of MODELS.slice(0, 2)) {
     const startedAt = Date.now();
     try {
-      const response = await geminiFetch(model,
+      const response = await geminiFetch('note', model,
         {
           method: 'POST',
           signal: AbortSignal.timeout(20000),
@@ -604,6 +608,7 @@ async function callGeminiText(userMsg, maxTokens, eventType) {
       logEvent(eventType, { model, latencyMs: Date.now() - startedAt, raw: text });
       return text;
     } catch (e) {
+      if (e.final) throw e;
       lastErr = e;
     }
   }
@@ -661,7 +666,7 @@ CONTEXT — today's session: ${plan}. Recent: ${recent || 'no logged sessions'}.
   let lastErr;
   for (const model of MODELS.slice(0, 2)) {
     try {
-      const response = await geminiFetch(model,
+      const response = await geminiFetch('chat', model,
         {
           method: 'POST',
           signal: AbortSignal.timeout(25000),
@@ -690,6 +695,7 @@ CONTEXT — today's session: ${plan}. Recent: ${recent || 'no logged sessions'}.
       logEvent('coach_chat', { model, chars: text.length });
       return text;
     } catch (e) {
+      if (e.final) throw e;
       lastErr = e;
     }
   }
@@ -807,7 +813,7 @@ Keep "why" under 10 words. Anchor any suggestedWeight on the logged history — 
   for (const model of MODELS.slice(0, 2)) {
     const startedAt = Date.now();
     try {
-      const response = await geminiFetch(model,
+      const response = await geminiFetch('harder', model,
         {
           method: 'POST',
           signal: AbortSignal.timeout(25000),
@@ -862,6 +868,7 @@ Keep "why" under 10 words. Anchor any suggestedWeight on the logged history — 
       });
       return parsed;
     } catch (e) {
+      if (e.final) throw e;
       lastErr = e;
     }
   }
@@ -1086,7 +1093,7 @@ ${text.trim() || '(see the attached photo)'}`;
   for (const model of MODELS.slice(0, 2)) {
     const startedAt = Date.now();
     try {
-      const response = await geminiFetch(model, {
+      const response = await geminiFetch('build', model, {
         method: 'POST',
         signal: AbortSignal.timeout(60000),
         headers: { 'Content-Type': 'application/json', 'X-goog-api-key': apiKey },
@@ -1131,6 +1138,7 @@ ${text.trim() || '(see the attached photo)'}`;
       logEvent('ai_build_workouts', { model, source, image: !!image, latencyMs: Date.now() - startedAt, workouts: workouts.length });
       return { workouts, message: parsed.message || '' };
     } catch (e) {
+      if (e.final) throw e;
       lastErr = e;
     }
   }

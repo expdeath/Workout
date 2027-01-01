@@ -18,13 +18,14 @@ iPhone ── App Store purchase ──┐                    ┌── entitlem
                                ├── RevenueCat ── webhook ──▶ functions: revenuecat ─┤   (written only by the server)
 Website ── Stripe checkout ────┘                    └── refreshPro (right after a purchase)
 
-App/website ── AI request + sign-in token ──▶ functions: coach ── checks Pro, consent, daily limit ──▶ Gemini (your key)
+App/website ── AI request + sign-in token ──▶ functions: coach ── checks Pro, consent, daily limits ──▶ Gemini (your key)
 ```
 
 - **Server**: `functions/index.js` (Firebase Functions, London `europe-west2`).
-  `coach` forwards AI requests (only the app's own models, output capped,
-  60 a day per account); `revenuecat` is the webhook; `refreshPro` is
-  called by the apps after a purchase. Tested in the emulator.
+  `coach` forwards AI requests (only the app's own models, so many a day and
+  so long: [the limits](#the-limits-and-the-model)); `revenuecat` is the
+  webhook; `refreshPro` is called by the apps after a purchase.
+  `npm run test:server` tests `coach` in the emulator.
 - **Apps**: an account with active Pro sends every AI request to `coach`
   with its sign-in token instead of calling Google with a key
   (`geminiFetch` in `src/api/gemini.js`, `Gemini.post` on iOS). Pro is read
@@ -107,6 +108,39 @@ Use Stripe test mode and App Store sandbox testers: buy, check that
 Settings shows “Pro · free trial”, plan a session, cancel,
 let it expire, restore on iPhone.
 
+## The limits and the model
+What one account gets a day, set in `functions/index.js`:
+
+| | A day | |
+|---|---|---|
+| New session | 3 | one, and two redos |
+| “Build with coach” | 3 | one program, and two redos |
+| “Make it harder” | 5 | |
+| All of these and chat answers together | 20 | `DAILY_LIMIT` |
+| Debrief, weekly review, monthly report | 5 | on top of the 20: the app asks for them by itself |
+
+The day ends at the customer's own midnight. A request that Gemini doesn't
+answer isn't counted. Starting a saved workout asks the coach too, for the
+weights, and counts as a session; after the third it starts as written.
+Swapping an exercise doesn't use the AI, so it has no limit. Neither have the
+accounts you invited: they share your key and don't go through the server.
+
+The coach runs on `gemini-3.5-flash-lite`, on `gemini-3.1-flash-lite` when that
+is busy, and for a session plan on `gemini-3.6-flash` (three to six times the
+price) when both are. Google switches `gemini-3.1-flash-lite` off on 7 May 2027.
+
+- **To change a limit**: `DAILY_LIMIT` or `KINDS` in `functions/index.js`,
+  then deploy (step 5). Customers read the 20 in the offer: `PRO_PLAN` in
+  `src/db/cloud.js`, `SettingsScreen.kt` (Android) and `ProView.swift`
+  (iPhone). All four numbers are in `public/terms.html`.
+- **To change the model**: `MODELS` in `functions/index.js`, then deploy. Apps
+  already out there that ask for one you took off the list get the first on it.
+  Then the same list in `src/api/gemini.js`, `ai/Gemini.kt` and
+  `AI/GeminiClient.swift`, for new versions and the accounts you invited.
+
+`npm run test:server` checks the limits, and that the website's offer and the
+terms promise the same 20.
+
 ## Keeping the prices right
 Apple doesn't change subscription prices by itself when exchange rates move,
 and Google Play only when you ask it to. Every few months:
@@ -119,8 +153,11 @@ and Google Play only when you ask it to. Every few months:
    stores can keep the old price for people who already subscribe.
 
 ## Costs to expect
-- Gemini: a session plan is a few thousand tokens — roughly a cent or
-  less per request on Flash models; the 60/day limit caps the worst case.
+- Gemini, estimated from the size of real requests: a session plan 0.4 cents,
+  a program from a photo 0.5, “Make it harder” 0.2, a chat answer 0.1. Someone
+  who trains four times a week and asks a few questions costs about 10 cents a
+  month, someone who uses up every limit every day about $1.30. Compare that
+  with the real usage in Google AI Studio after the first weeks.
 - Firebase Functions: free allowance covers millions of calls/month.
 - Apple keeps 15% (Small Business Program), Stripe ~2.9% + 30¢,
   RevenueCat is free until $2.5k/month in revenue.

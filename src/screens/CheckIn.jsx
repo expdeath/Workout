@@ -58,6 +58,9 @@ export default function CheckIn({ ci, setCi, error, muscleGap, onCancel, onSubmi
     <div className="screen screen--slide-in">
       <Header title="Check-in" onBack={onCancel} trailing={{ icon: 'library', word: 'Library', label: 'My workouts', onClick: onManageWorkouts }} />
 
+      {/* why there is no session — up here, because the screen opens at its top */}
+      {error && <div className="err-box" style={{ margin: '0 0 14px' }}>{error}</div>}
+
       {sessions.length > 0 && (
         <div className="pick-strip" role="group" aria-label="Today's workout">
           <PickTile name="Coach" spoken="Coach plans it" on={!picked} onClick={() => set({ templateId: '' })}>
@@ -162,8 +165,6 @@ export default function CheckIn({ ci, setCi, error, muscleGap, onCancel, onSubmi
       <div style={{ margin: '20px 4px 0' }}>
         <ReadinessBar value={quickReadiness(ci)} label="Readiness" />
       </div>
-
-      {error && <div className="err-box">{error}</div>}
 
       <button className="big-btn" onClick={onSubmit}>
         {picked ? `Start ${picked.name}` : 'Build session'}
