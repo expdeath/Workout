@@ -35,13 +35,15 @@ enum Gemini {
         }
     }
 
-    // Models to try in order — if one is overloaded, try the next.
-    // 2.5 Flash was dropped — Google now 404s it for new API keys.
-    private static let models = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
+    // Models to try in order — if one is overloaded, try the next. The full 3.6
+    // costs three to six times as much as the lite ones, so it only steps in for
+    // a session plan when both are busy. Same list: functions/index.js.
+    private static let models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
 
-    // 3.5+ Flash models take thinkingLevel; the default burns tokens and truncates.
+    // 3.5+ Flash models take thinkingLevel. Left to themselves the full ones burn
+    // tokens and truncate, and the lite ones hardly think, which is little for a plan.
     private static func supportsThinkingLevel(_ model: String) -> Bool {
-        model.range(of: #"^gemini-3\.[5-9]-flash$"#, options: .regularExpression) != nil
+        model.range(of: #"^gemini-3\.[5-9]-flash(-lite)?$"#, options: .regularExpression) != nil
     }
 
     // MARK: - Workout database (menu, not a script)
@@ -376,8 +378,9 @@ enum Gemini {
     /// text from the first candidate. Callers interpret rate-limit/
     /// overload status codes themselves since the two callers (plan vs
     /// text/chat calls) react to them differently (retry ladder vs
-    /// simple model fallback).
-    private static func post(model: String, systemInstruction: String, contents: [[String: Any]], generationConfig: [String: Any], timeout: TimeInterval) async throws -> (text: String, response: HTTPURLResponse, data: Data) {
+    /// simple model fallback). `kind` is what it's for — plan, build, harder,
+    /// chat or note — because the COACH server's daily limits differ per kind.
+    private static func post(kind: String, model: String, systemInstruction: String, contents: [[String: Any]], generationConfig: [String: Any], timeout: TimeInterval) async throws -> (text: String, response: HTTPURLResponse, data: Data) {
         // every Gemini request passes here: nothing leaves without consent
         guard AIConsent.allowed else { throw GeminiError.noConsent }
         let body: [String: Any] = [
@@ -390,7 +393,7 @@ enum Gemini {
             // COACH Pro: the COACH server adds the owner's key (functions/index.js)
             req = URLRequest(url: URL(string: "\(Cloud.functionsBase)/coach")!)
             req.setValue("Bearer \(try await Cloud.shared.idToken())", forHTTPHeaderField: "Authorization")
-            req.httpBody = try JSONSerialization.data(withJSONObject: ["model": model, "body": body])
+            req.httpBody = try JSONSerialization.data(withJSONObject: ["kind": kind, "day": Helpers.todayStr(), "model": model, "body": body])
         } else {
             guard !Cloud.shared.geminiKey.isEmpty else { throw GeminiError.noApiKey }
             req = URLRequest(url: endpoint(model))
@@ -510,7 +513,7 @@ enum Gemini {
             let text: String
             do {
                 text = try await post(
-                    model: model, systemInstruction: planSystem(),
+                    kind: "plan", model: model, systemInstruction: planSystem(),
                     contents: [["role": "user", "parts": [["text": userMsg]]]],
                     generationConfig: config, timeout: 60
                 ).text
@@ -526,6 +529,7 @@ enum Gemini {
         }
     }
 
+    /// The app asks for these by itself, so the server counts them apart ("note").
     private static func callGeminiText(_ userMsg: String, maxTokens: Int, eventType: String) async throws -> String {
         guard Cloud.shared.aiReady else { throw GeminiError.noApiKey }
         var lastErr: Error = GeminiError.message("no models tried")
@@ -534,12 +538,14 @@ enum Gemini {
             if supportsThinkingLevel(model) { config["thinkingConfig"] = ["thinkingLevel": "minimal"] }
             do {
                 let (text, _, _) = try await post(
-                    model: model, systemInstruction: coachRules(),
+                    kind: "note", model: model, systemInstruction: coachRules(),
                     contents: [["role": "user", "parts": [["text": userMsg]]]],
                     generationConfig: config, timeout: 20
                 )
                 LocalStore.shared.logEvent(type: eventType, data: ["model": .string(model), "raw": .string(text)])
                 return text
+            } catch GeminiError.server(let refusal) {
+                throw GeminiError.server(refusal) // another model won't help
             } catch {
                 lastErr = error
             }
@@ -594,9 +600,11 @@ enum Gemini {
             var config: [String: Any] = ["maxOutputTokens": 1500, "temperature": 0.6]
             if supportsThinkingLevel(model) { config["thinkingConfig"] = ["thinkingLevel": "minimal"] }
             do {
-                let (text, _, _) = try await post(model: model, systemInstruction: system, contents: contents, generationConfig: config, timeout: 25)
+                let (text, _, _) = try await post(kind: "chat", model: model, systemInstruction: system, contents: contents, generationConfig: config, timeout: 25)
                 LocalStore.shared.logEvent(type: "coach_chat", data: ["model": .string(model), "chars": .number(Double(text.count))])
                 return text
+            } catch GeminiError.server(let refusal) {
+                throw GeminiError.server(refusal) // another model won't help
             } catch { lastErr = error }
         }
         throw lastErr
@@ -685,7 +693,7 @@ enum Gemini {
             var config: [String: Any] = ["maxOutputTokens": 2000, "temperature": 0.5, "responseMimeType": "application/json", "responseSchema": intensifySchema]
             if supportsThinkingLevel(model) { config["thinkingConfig"] = ["thinkingLevel": "low"] }
             do {
-                let (text, _, _) = try await post(model: model, systemInstruction: coachRules(), contents: [["role": "user", "parts": [["text": userMsg]]]], generationConfig: config, timeout: 25)
+                let (text, _, _) = try await post(kind: "harder", model: model, systemInstruction: coachRules(), contents: [["role": "user", "parts": [["text": userMsg]]]], generationConfig: config, timeout: 25)
                 guard let data = text.data(using: .utf8), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                     throw GeminiError.message("could not parse intensify response")
                 }
@@ -722,6 +730,8 @@ enum Gemini {
                 }
                 LocalStore.shared.logEvent(type: "ai_intensify", data: ["model": .string(model), "options": .array(options.map { .string($0.kind) }), "hasNote": .bool(!note.isEmpty)])
                 return IntensifyResult(note: note, options: options)
+            } catch GeminiError.server(let refusal) {
+                throw GeminiError.server(refusal) // another model won't help
             } catch { lastErr = error }
         }
         throw lastErr
@@ -906,7 +916,7 @@ enum Gemini {
             var config: [String: Any] = ["maxOutputTokens": 6000, "temperature": trainer ? 0.2 : 0.6, "responseMimeType": "application/json", "responseSchema": workoutsSchema]
             if supportsThinkingLevel(model) { config["thinkingConfig"] = ["thinkingLevel": "low"] }
             do {
-                let (out, _, _) = try await post(model: model, systemInstruction: coachRules(), contents: [["role": "user", "parts": parts]], generationConfig: config, timeout: 60)
+                let (out, _, _) = try await post(kind: "build", model: model, systemInstruction: coachRules(), contents: [["role": "user", "parts": parts]], generationConfig: config, timeout: 60)
                 guard let data = out.data(using: .utf8), let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                     throw GeminiError.message("The coach's reply couldn't be read — try again.")
                 }
@@ -930,6 +940,8 @@ enum Gemini {
                 guard !workouts.isEmpty else { throw GeminiError.message(message.isEmpty ? "The coach couldn't find a workout in that — add a bit more detail." : message) }
                 LocalStore.shared.logEvent(type: "ai_build_workouts", data: ["model": .string(model), "source": .string(source), "image": .bool(imageJPEG != nil), "workouts": .number(Double(workouts.count))])
                 return (workouts, message)
+            } catch GeminiError.server(let refusal) {
+                throw GeminiError.server(refusal) // another model won't help
             } catch {
                 lastErr = error
             }

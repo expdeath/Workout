@@ -27,6 +27,8 @@ struct CheckInView: View {
         let picked = sessions.first { $0.id == appState.ci.templateId }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                // why there is no session — up here, because the screen opens at its top
+                if !appState.error.isEmpty { ErrorBox(text: appState.error) }
                 if !sessions.isEmpty { workoutStrip(sessions, all) }
                 ForEach(all.filter(\.isAddOn)) { addOnRow($0) }
                 feel
@@ -35,8 +37,6 @@ struct CheckInView: View {
 
                 ReadinessBar(value: Helpers.quickReadiness(appState.ci), label: "Readiness")
                     .padding(.horizontal, 4).padding(.top, 6)
-
-                if !appState.error.isEmpty { ErrorBox(text: appState.error) }
 
                 Button(picked.map { "Start \($0.name)" } ?? "Build session") {
                     Task { await appState.generateWorkout(appState.ci) }

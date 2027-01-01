@@ -19,7 +19,7 @@ struct ProSectionView: View {
     static let features = [
         "The AI coach, with nothing to set up",
         "Session plans, check-ins, coach chat, reviews and “Build with coach”",
-        "Up to 60 coach requests a day",
+        "Up to 20 coach requests a day",
         "Everything else in COACH stays free",
     ]
 
@@ -46,7 +46,7 @@ struct ProSectionView: View {
             Text("The AI coach runs on COACH's server."
                  + (Cloud.shared.proExpires.map { " \(Cloud.shared.proWillRenew ? "Renews" : "Ends") \($0.formatted(date: .long, time: .omitted))." } ?? ""))
                 .font(Theme.body(14.5))
-            Text("Up to 60 coach requests a day.").font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
+            Text("Up to 20 coach requests a day.").font(Theme.meta(12.5)).foregroundStyle(Theme.muted)
             if Cloud.shared.proStore == "app_store" {
                 Button("Manage or cancel") { Task { await Subscriptions.manage() } }.buttonStyle(OutlineButtonStyle())
             } else {

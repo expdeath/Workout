@@ -653,6 +653,8 @@ struct WorkoutView: View {
         do {
             let res = try await Gemini.intensifyWorkout(today: t, history: appState.history, healthLog: health)
             harder = HarderState(caution: caution ?? (res.note.isEmpty ? nil : res.note), options: res.options)
+        } catch Gemini.GeminiError.server(let refusal) {
+            harder = HarderState(caution: caution, error: refusal)
         } catch {
             harder = HarderState(caution: caution, error: "Couldn’t reach the coach — try again in a moment.")
         }

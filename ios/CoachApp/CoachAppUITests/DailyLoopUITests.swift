@@ -286,6 +286,36 @@ final class DailyLoopUITests: XCTestCase {
         }
     }
 
+    /// The coach says no (today's limit): the check-in and "Make it harder" show
+    /// why, and a saved workout starts as written. The "no" comes at once here,
+    /// which left the app on the "building" screen for good on iOS 27.
+    func testCoachSaysNo() {
+        let why = "You’ve used today’s 20 coach requests. You get 20 new ones after midnight."
+        app.launchEnvironment["COACH_DEBUG_REFUSAL"] = why
+        func start(_ screen: String, _ label: String, size: String = "L") {
+            app.launchEnvironment["COACH_DEBUG_SCREEN"] = screen
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
+            app.launch()
+            let b = button(label)
+            XCTAssertTrue(b.waitForExistence(timeout: 15), label)
+            for _ in 0..<10 where !(b.isHittable && b.frame.maxY < app.frame.maxY - 100) { app.swipeUp(velocity: .slow) }
+            b.tap()
+        }
+        func showsWhy(_ name: String) {
+            XCTAssertTrue(text(why).waitForExistence(timeout: 5), name)
+            XCTAssertTrue(text(why).isHittable, "\(name): in sight without scrolling")
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "no-\(name)"; shot.lifetime = .keepAlways
+            add(shot)
+        }
+        start("checkIn", "Build session"); showsWhy("check-in")
+        start("checkIn", "Build session", size: "AccessibilityL"); showsWhy("check-in, large text")
+        start("workout", "Make it harder"); showsWhy("harder")
+        app.launchEnvironment["COACH_DEBUG_WORKOUTS"] = "1" // today's workout is picked already
+        start("checkIn", "Start Upper A")
+        XCTAssertTrue(button("Finish session").waitForExistence(timeout: 5), "a saved workout starts without the coach")
+    }
+
     private func logCardio(open: String, title: String, save: String, minutes: String, day: String?) {
         button(open).tap()
         XCTAssertTrue(text(title).waitForExistence(timeout: 5))

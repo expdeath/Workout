@@ -516,7 +516,9 @@ final class AppState {
             sheet = .pro
             return
         }
-        screen = .generating
+        // (without the coach there's nothing to wait for: straight to the workout)
+        if Cloud.shared.aiReady { screen = .generating }
+        let shown = ContinuousClock.now
         error = ""
         statusMsg = ""
         LocalStore.shared.logEvent(type: "checkin_submitted", data: [:])
@@ -558,6 +560,7 @@ final class AppState {
                 checkin: checkin, plan: plan, log: log, finished: false
             )
             persistToday(t)
+            await letBuildingShow(since: shown)
             screen = .workout
             WatchSync.shared.workoutStarted(sessionType: plan.sessionType)
         } catch {
@@ -565,8 +568,17 @@ final class AppState {
             self.error = error.localizedDescription.isEmpty
                 ? "Couldn't build today's session. Check your connection, then try again."
                 : error.localizedDescription
+            await letBuildingShow(since: shown)
             screen = .checkIn
         }
+    }
+
+    /// Keeps the "building" screen up for at least half a second. Without a
+    /// connection the coach's answer takes milliseconds, and iOS 27 loses a change
+    /// of screen that comes that soon after the last one: the app stayed there for good.
+    private func letBuildingShow(since shown: ContinuousClock.Instant) async {
+        guard screen == .generating else { return }
+        try? await Task.sleep(until: shown + .milliseconds(500), clock: .continuous)
     }
 
     // MARK: - Weekly / monthly reports

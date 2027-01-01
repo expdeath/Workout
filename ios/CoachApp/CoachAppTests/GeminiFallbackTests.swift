@@ -41,17 +41,17 @@ final class GeminiFallbackTests: XCTestCase {
     }
 
     func testRateLimitedPrimarySwitchesToNextModelAtOnce() async throws {
-        Stub.rateLimited = ["gemini-3.5-flash"]
+        Stub.rateLimited = ["gemini-3.5-flash-lite"]
         let started = Date()
         let plan = try await Gemini.generateWorkoutPlan(checkin: Checkin(), history: [])
         XCTAssertEqual(plan.title, "Stub push")
-        XCTAssertEqual(Stub.requested, ["gemini-3.5-flash", "gemini-3.1-flash-lite"])
+        XCTAssertEqual(Stub.requested, ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"])
         XCTAssertLessThan(Date().timeIntervalSince(started), 5, "no 30–45s wait before switching")
     }
 
     func testOverloadedStillSwitchesAndHealthyPrimaryIsUsedFirst() async throws {
         Stub.rateLimited = []
         _ = try await Gemini.generateWorkoutPlan(checkin: Checkin(), history: [])
-        XCTAssertEqual(Stub.requested, ["gemini-3.5-flash"])
+        XCTAssertEqual(Stub.requested, ["gemini-3.5-flash-lite"])
     }
 }

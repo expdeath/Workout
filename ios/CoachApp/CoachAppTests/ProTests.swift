@@ -101,8 +101,41 @@ final class ProTests: XCTestCase {
         XCTAssertEqual(req.url?.absoluteString, "https://europe-west2-heath-9a322.cloudfunctions.net/coach")
         XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer test-id-token")
         XCTAssertNil(req.value(forHTTPHeaderField: "X-goog-api-key"), "no key leaves the phone")
-        XCTAssertTrue(Stub.bodies[0].contains("\"model\":\"gemini-3.5-flash\""))
+        XCTAssertTrue(Stub.bodies[0].contains("\"model\":\"gemini-3.5-flash-lite\""))
+        XCTAssertTrue(Stub.bodies[0].contains("\"thinkingLevel\":\"low\""), "a lite model is told to think a little")
         XCTAssertTrue(Stub.bodies[0].contains("\"contents\""))
+    }
+
+    /// The COACH server counts each kind of request on its own, by the phone's date.
+    func testTheServerIsToldWhatEachRequestIsFor() async throws {
+        Cloud.shared.debugSetPro(["pro": .bool(true)])
+        Stub.status = 403
+        Stub.refusal = "You’ve used today’s 20 coach requests. You get 20 new ones after midnight."
+        let s = Session(
+            id: "s", date: Helpers.todayStr(), startedAt: 0, checkin: nil,
+            plan: Plan(sessionType: "Push", title: "", reasoning: "", warmup: [], exercises: [Plan.Exercise(name: "Bench Press", sets: 3, reps: "8")], cooldown: [], estTimeMin: 45, concerns: ""),
+            log: [[SetLog(weight: "60", reps: "8", done: true)]], finished: true
+        )
+        let requests: [(String, () async throws -> Void)] = [
+            ("plan", { _ = try await Gemini.generateWorkoutPlan(checkin: Checkin(), history: []) }),
+            ("build", { _ = try await Gemini.buildWorkouts(text: "core every day", imageJPEG: nil, source: "me", history: []) }),
+            ("harder", { _ = try await Gemini.intensifyWorkout(today: s, history: []) }),
+            ("chat", { _ = try await Gemini.askCoach(messages: [.init(role: "user", text: "Hi")]) }),
+            ("note", { _ = try await Gemini.generateDebrief(s, []) }),
+        ]
+        for (kind, ask) in requests {
+            Stub.bodies = []
+            do {
+                try await ask()
+                XCTFail("\(kind) should refuse")
+            } catch {
+                XCTAssertEqual(error.localizedDescription, Stub.refusal)
+            }
+            XCTAssertEqual(Stub.bodies.count, 1, "\(kind): once, another model wouldn't change the answer")
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Stub.bodies[0].utf8)) as? [String: Any])
+            XCTAssertEqual(body["kind"] as? String, kind)
+            XCTAssertEqual(body["day"] as? String, Helpers.todayStr())
+        }
     }
 
     func testServerRefusalStopsTheModelLadder() async {

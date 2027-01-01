@@ -35,6 +35,14 @@ enum DebugSeed {
         // the screenshot account has already said yes to the AI coach
         // (`COACH_DEBUG_CONSENT=ask` shows the consent screen instead)
         if ProcessInfo.processInfo.environment["COACH_DEBUG_CONSENT"] != "ask" { AIConsent.set(true) }
+        // `COACH_DEBUG_REFUSAL=<text>`: COACH Pro is on, and the COACH server
+        // turns every request down with that text (a daily limit)
+        if let text = ProcessInfo.processInfo.environment["COACH_DEBUG_REFUSAL"] {
+            Refusal.text = text
+            URLProtocol.registerClass(Refusal.self)
+            Cloud.shared.debugIdToken = "debug"
+            Cloud.shared.debugSetPro(["pro": .bool(true)])
+        }
 
         let plan = Plan(
             sessionType: "Push", title: "Push Day", recoveryScore: 78,
@@ -159,5 +167,18 @@ enum DebugSeed {
         }
         LocalStore.shared.mergeHealth(HealthRow(date: Helpers.todayStr(), hrv: 56, rhr: 55, sleepH: 7.6))
     }
+}
+
+/// The COACH server's "no" without a server: answered here, at once.
+private final class Refusal: URLProtocol {
+    static var text = ""
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.lastPathComponent == "coach" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: ["error": ["message": Self.text]]))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }
 #endif
