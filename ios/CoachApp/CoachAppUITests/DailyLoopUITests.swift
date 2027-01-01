@@ -262,7 +262,7 @@ final class DailyLoopUITests: XCTestCase {
     func testProOffer() {
         func plan(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", name)).firstMatch }
         app.launchEnvironment["COACH_DEBUG_SCREEN"] = "settings"
-        for (country, size, price, sideBySide) in [("GB", "L", "£59.99", true), ("ID", "AccessibilityL", "409", false), ("GB", "AccessibilityXXXL", "£59.99", false)] {
+        for (country, size, price, sideBySide) in [("GB", "L", "£59.99", true), ("ID", "AccessibilityL", "570", false), ("IN", "L", "₹3,000", true), ("GB", "AccessibilityXXXL", "£59.99", false)] {
             app.launchEnvironment["COACH_DEBUG_COUNTRY"] = country
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
             app.launch()

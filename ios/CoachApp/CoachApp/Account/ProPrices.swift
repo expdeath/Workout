@@ -31,7 +31,7 @@ struct ProRegion: Decodable {
 }
 
 extension Double {
-    /// "£59.99", "₹2,199" — whole amounts without decimals.
+    /// "£59.99", "₹3,000" — whole amounts without decimals.
     func money(_ currency: String, locale: Locale = .current) -> String {
         formatted(.currency(code: currency).precision(.fractionLength(self == rounded() ? 0 : 2)).locale(locale))
     }

@@ -49,10 +49,11 @@ enum Subscriptions {
         var id: Bool { yearly }
         /// "£59.99 a year"
         var pricePerPeriod: String { "\(price) a \(yearly ? "year" : "month")" }
-        /// A yearly price by the month: "£5", "€5.83", "₹183".
+        /// A yearly price by the month: "£5", "$3.50", "₹250".
         var perMonth: String {
-            let unit: Double = amount == amount.rounded() ? 1 : 100
-            return ((amount / 12 * unit).rounded() / unit).money(currency, locale: locale)
+            let month = amount / 12
+            let unit: Double = amount == amount.rounded() && month >= 30 ? 1 : 100 // "46 kr" is close enough, "$4" isn't
+            return ((month * unit).rounded() / unit).money(currency, locale: locale)
         }
     }
 

@@ -30,11 +30,15 @@ final class ProPricesTests: XCTestCase {
     func testMoney() {
         XCTAssertEqual(59.99.money("GBP", locale: Locale(identifier: "en_GB")), "£59.99")
         XCTAssertEqual(32.9.money("BRL", locale: Locale(identifier: "en_US")), "R$32.90")
-        XCTAssertEqual(2199.0.money("INR", locale: Locale(identifier: "en_IN")), "₹2,199")
-        let euro = Subscriptions.Offer(yearly: true, price: "", amount: 69.99, currency: "EUR", locale: Locale(identifier: "en_IE"), trialDays: 0)
-        XCTAssertEqual(euro.perMonth, "€5.83")
-        let rupees = Subscriptions.Offer(yearly: true, price: "", amount: 2199, currency: "INR", locale: Locale(identifier: "en_IN"), trialDays: 0)
-        XCTAssertEqual(rupees.perMonth, "₹183")
+        XCTAssertEqual(3000.0.money("INR", locale: Locale(identifier: "en_IN")), "₹3,000")
+        func perMonth(_ year: Double, _ currency: String, _ locale: String) -> String {
+            Subscriptions.Offer(yearly: true, price: "", amount: year, currency: currency, locale: Locale(identifier: locale), trialDays: 0).perMonth
+        }
+        XCTAssertEqual(perMonth(3000, "INR", "en_IN"), "₹250")
+        XCTAssertEqual(perMonth(69.99, "EUR", "en_IE"), "€5.83")
+        XCTAssertEqual(perMonth(42, "USD", "en_US"), "$3.50")
+        XCTAssertEqual(perMonth(150, "AUD", "en_AU"), "$12.50")
+        XCTAssertEqual(perMonth(549, "DKK", "en_US"), "DKK\u{a0}46")
     }
 
     func testOnSaleTheStoresOwnPriceShows() {
