@@ -118,14 +118,16 @@ await step('Pro offer: yearly first, at the price for the country', async () => 
   for (const [timezoneId, country, sign] of [
     ['America/New_York', 'US', '$'], ['Europe/Berlin', 'DE', '€'], ['Asia/Kolkata', 'IN', '₹'],
     ['Asia/Dhaka', 'BD', '$'], // a lower-income country that pays in dollars
-    ['Europe/London', 'GB', '£'],
+    ['Asia/Tokyo', 'JP', 'jp¥'], ['Europe/London', 'GB', '£'],
   ]) {
     await cdp.send('Emulation.setTimezoneOverride', { timezoneId });
     if (await page.locator('.pro-offer').count()) await closeSheet();
     await aria('Ask the coach').click(); await see(/coach pro/i);
     const { yearly, monthly } = regions.find((r) => r.countries.includes(country)) || regions[0];
     const cards = (await page.locator('.pro-plan').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').toLowerCase().replaceAll('us$', '$')); // a British browser writes US$
-    if (!cards[0]?.startsWith(`yearly ${sign}${yearly.toLocaleString('en')} ${sign}`) || cards[1] !== `monthly ${sign}${monthly.toLocaleString('en')} a month`) throw new Error(`${timezoneId}: ${cards.join(' | ')}`);
+    const aMonth = Number(cards[0]?.match(/([\d,.]+) a month/)?.[1].replaceAll(',', ''));
+    if (!cards[0]?.startsWith(`yearly ${sign}${yearly.toLocaleString('en')} ${sign}`) || !cards[0].endsWith(`save ${Math.round((1 - yearly / monthly / 12) * 100)}%`) || Math.abs(aMonth * 12 / yearly - 1) > 0.02 ||
+      cards[1] !== `monthly ${sign}${monthly.toLocaleString('en')} a month`) throw new Error(`${timezoneId}: ${cards.join(' | ')}`);
   }
   await see('£5 a month'); await see(/save 50%/i); await see('Free for 7 days, then £59.99 a year.');
   await page.getByRole('radio', { name: /monthly/i }).check(); await see('Free for 7 days, then £9.99 a month.');

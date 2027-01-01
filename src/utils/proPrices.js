@@ -38,16 +38,17 @@ export function proRegion(zone = Intl.DateTimeFormat().resolvedOptions().timeZon
   return regions.find((r) => r.countries.some(isHere)) || regions[0];
 }
 
-/** "£59.99", "₹2,199" — whole amounts without decimals. */
+/** "£59.99", "₹3,000" — whole amounts without decimals. */
 export function money(amount, currency) {
   const digits = Number.isInteger(amount) ? 0 : 2;
   return amount.toLocaleString(undefined, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-/** A yearly price by the month: "£5", "€5.83", "₹183". */
+/** A yearly price by the month: "£5", "$3.50", "₹250". */
 export function perMonth({ amount, currency }) {
-  const unit = Number.isInteger(amount) ? 1 : 100;
-  return money(Math.round((amount / 12) * unit) / unit, currency);
+  const month = amount / 12;
+  const unit = Number.isInteger(amount) && month >= 30 ? 1 : 100; // "46 kr" is close enough, "$4" isn't
+  return money(Math.round(month * unit) / unit, currency);
 }
 
 /** What paying yearly saves over twelve months, in percent. */

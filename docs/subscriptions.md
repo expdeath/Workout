@@ -69,13 +69,14 @@ the privacy policy promises this). Keep it out of the apps.
    Billing; create a yearly and a monthly product with a 7-day trial and a
    price in every currency on the list. RevenueCat picks the currency from
    the customer's country.
-   A product has one price per currency, so the lower US-dollar price
-   needs two more products, in an offering of their own, `lower`. Show it
-   with a Targeting rule: *Last seen app* is the website and *Last seen
-   country* is one of those the list gives that price on the website.
+   A product has one price per currency, so each of the two lower US-dollar
+   prices (US$4.99 and US$7 a month) needs two more products, in an offering
+   of its own: `lower-5` and `lower-7`. Show each with a Targeting rule:
+   *Last seen app* is the website and *Last seen country* is one of those
+   the list gives that price on the website.
 5. Entitlement **`pro`** → attach every product. Offering **`default`** →
    the *Annual* and *Monthly* packages, each with its product from every
-   store; `lower` the same, with the two lower-priced ones.
+   store; `lower-5` and `lower-7` the same, each with its two products.
 6. Integrations → **Webhooks**: URL
    `https://europe-west2-heath-9a322.cloudfunctions.net/revenuecat`,
    Authorization header `Bearer <a long random string you make up>`.
