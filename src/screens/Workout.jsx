@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import ReadinessBar from '../components/ReadinessBar';
 import ActionSheet from '../components/ActionSheet';
 import Icon from '../components/Icon';
+import { BarIcon, Caption, Face, IconStat, InfoButton } from '../components/Pictures';
+import { BodyWorks, ExercisePicture } from '../components/BodyMap';
+import { figureFor } from '../utils/muscles';
 import { fmtSet, setLogged, plateBreakdown, parsePlates, DEFAULT_BAR_KG } from '../utils/helpers';
 import { lastPerformance, suggestNextWeight, recoveryCaution, logMode } from '../utils/stats';
 import { intensifyWorkout } from '../api/gemini';
@@ -10,6 +12,7 @@ import { getAISettings, setAISettings, getPrefs } from '../utils/storage';
 
 // per-set effort tap cycles through these; '' means not rated
 const EFFORTS = ['', 'easy', 'good', 'grind'];
+const EFFORT_MOOD = { easy: 1, good: 0, grind: -1 };
 
 /** "90s" → 90 · "2min" → 120 · "1-2min" → 120 · fallback 90 */
 function parseRestSeconds(rest) {
@@ -29,15 +32,13 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
   const [sheet, setSheet] = useState(null);
   // "discard the whole session?" confirm, opened from the header ✕ ('top')
   const [confirmCancel, setConfirmCancel] = useState(null);
-  const [whyOpen, setWhyOpen] = useState(false);
+  // exercises whose tip (last time + the coach's note) is open
+  const [tips, setTips] = useState([]);
 
   const cancelConfirm = (
     <div className="remove-confirm" style={{ marginTop: 10 }}>
       <span>
-        Discard this session entirely?
-        {t.log.some((ex) => ex.some(setLogged))
-          ? ' Your logged sets will be lost.'
-          : ''}
+        {t.log.some((ex) => ex.some(setLogged)) ? 'Discard it, with the sets you logged?' : 'Discard this session?'}
       </span>
       <button className="remove-confirm__yes" onClick={onCancelSession}>
         Discard
@@ -167,6 +168,8 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
     if (o.kind === 'extraSet') return `One more set of ${o.target}`;
     return `Swap ${o.target} → ${ex.name} — ${ex.sets}×${ex.reps}${ex.suggestedWeight ? ` @ ${ex.suggestedWeight}` : ''}`;
   };
+  const score = parseInt(p.recoveryScore, 10); // none when the coach didn't write it
+  const scoreColor = score >= 70 ? 'var(--green)' : score >= 45 ? 'var(--amber-text)' : 'var(--red)';
   const totalSets = t.log.reduce((a, ex) => a + ex.length, 0);
   const doneSets = t.log.reduce(
     (a, ex) => a + ex.filter((s) => s.done).length,
@@ -288,52 +291,41 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
         </span>
         <span style={{ display: 'flex' }}>
           <button className="icon-btn" aria-label="Ask the coach" onClick={onCoach}>
-            <Icon name="chat" size={21} />
+            <BarIcon icon="chat" word="Coach" />
           </button>
           <button
             className="icon-btn"
             aria-label="Cancel this session"
             onClick={() => setConfirmCancel(confirmCancel === 'top' ? null : 'top')}
           >
-            <Icon name="x" size={21} />
+            <BarIcon icon="x" word="Cancel" />
           </button>
         </span>
       </header>
 
       {confirmCancel === 'top' && cancelConfirm}
 
-      <div className="hero" style={{ marginTop: 4 }}>
-        <h1 className="h1 h1--accent">{p.sessionType.toUpperCase()}</h1>
-        <p className="subtitle" style={{ marginTop: 2 }}>
-          {[p.title, p.estTimeMin ? `~${p.estTimeMin} min` : ''].filter(Boolean).join(' · ')}
-        </p>
+      {/* what today is: its name, the muscles it works, how long and how
+          recovered you are; the coach's reasoning waits behind the brain */}
+      <div className="wo-overview">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h1 className="h1 h1--accent">{p.sessionType.toUpperCase()}</h1>
+          <div className="stats-wrap" style={{ marginTop: 6 }}>
+            {score >= 0 && <IconStat icon="favorite" value={score} label="Recovery" word="recovery" tint={scoreColor} color={scoreColor} size={15} />}
+            {p.estTimeMin > 0 && <IconStat icon="time" value={p.estTimeMin} label="Minutes" word="min" size={15} />}
+            {p.reasoning && <InfoButton text={p.reasoning} label="Why this session" icon="coach" word="why" color="var(--amber-text)" />}
+          </div>
+        </div>
+        <BodyWorks names={(p.exercises || []).map((e) => e.name)} height={124} />
       </div>
 
-      <ReadinessBar value={p.recoveryScore} label="Recovery" />
-
-      {/* why + warm-up in one quiet card; the reasoning folds to 2 lines */}
-      <div className="card" style={{ marginTop: 14 }}>
-        {p.reasoning && (
-          <p
-            className={'body clamp' + (whyOpen ? ' clamp--open' : '')}
-            style={{ '--lines': 2 }}
-            onClick={() => setWhyOpen(!whyOpen)}
-          >
-            {p.reasoning}
-          </p>
-        )}
-        {p.concerns ? (
-          <p className="body body--warn" style={{ marginTop: 6, display: 'flex', gap: 6 }}>
-            <Icon name="alert" size={16} style={{ flexShrink: 0, marginTop: 3 }} /> {p.concerns}
-          </p>
-        ) : null}
-        {p.warmup?.length > 0 && (
-          <p className="body" style={{ marginTop: p.reasoning ? 6 : 0 }}>
-            <span style={{ color: 'var(--muted)', fontWeight: 600, marginRight: 8 }}>Warm-up</span>
-            {p.warmup.join(' · ')}
-          </p>
-        )}
-      </div>
+      {p.concerns && (
+        <div className="card step-card">
+          <Icon name="alert" size={22} fill style={{ color: 'var(--amber)' }} />
+          <Clamped text={p.concerns} />
+        </div>
+      )}
+      {p.warmup?.length > 0 && <Step figure={figureFor(p.warmup.join(' '), 'cardio')} lines={p.warmup} spoken="Warm-up" />}
 
       {(() => {
         // Per-exercise context: how it's logged (kg×reps / min·km /
@@ -343,12 +335,14 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
           const mode = logMode(ex.name, p.sessionType);
           const lastPerf = lastPerformance(history, ex.name);
           const suggest = mode !== 'strength' ? null : suggestNextWeight(lastPerf, ex.reps);
-          const typed = [...t.log[exI]].reverse().find((s) => parseFloat(s.weight) > 0);
+          const sets = t.log[exI] || [];
+          const typed = [...sets].reverse().find((s) => parseFloat(s.weight) > 0);
           const plateTarget =
             mode !== 'strength'
               ? null
               : parseFloat(typed?.weight) || suggest || parseFloat(ex.suggestedWeight) || null;
-          return { ex, exI, mode, lastPerf, suggest, plateTarget };
+          // every set ticked: its picture turns green
+          return { ex, exI, mode, lastPerf, suggest, plateTarget, done: sets.length > 0 && sets.every((x) => x.done) };
         };
 
         const dot = (color) => (
@@ -366,7 +360,11 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
         );
 
         const renderHeader = (m, dotColor, paired) => {
-          const { ex, exI, mode, lastPerf, suggest, plateTarget } = m;
+          const { ex, exI, mode, lastPerf, suggest, plateTarget, done } = m;
+          const photo = editingCue !== exI && media[cueKey(ex.name)];
+          const lastSets = lastPerf?.sets.map(fmtSet).join('  ');
+          const hasTip = !!lastSets || !!ex.notes || (!paired && !!ex.superset);
+          const tipOpen = tips.includes(exI);
           const plateInfo =
             platesFor === exI ? plateBreakdown(plateTarget, barKg, plates) : null;
           const tryWeight = suggest
@@ -376,45 +374,51 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
             : null;
           return (
             <div key={`h${exI}`}>
-              <div className="row-between" style={{ alignItems: 'center' }}>
-                <div className="ex-name" style={{ display: 'flex', alignItems: 'center' }}>
-                  {dotColor ? dot(dotColor) : null}
-                  {ex.name}
-                </div>
-                <button
-                  className="icon-btn"
-                  style={{ width: 32, height: 28 }}
-                  aria-label={`Options for ${ex.name}`}
-                  onClick={() => setSheet({ exI, mode: 'menu' })}
-                >
-                  <Icon name="more" size={20} />
-                </button>
-              </div>
-              {/* one line of prescription, one line of guidance — the rest is in ⋯ */}
-              <div className="ex-prescription">
-                {[`${ex.sets} × ${ex.reps}`, ex.rpe ? `RPE ${ex.rpe}` : '', ex.rest ? `${ex.rest} rest` : '']
-                  .filter(Boolean)
-                  .join(' · ')}
-              </div>
-              {(tryWeight || lastPerf) && (
-                <div className="ex-guide">
-                  {tryWeight && (
-                    <span className="ex-guide__try">
-                      Try {tryWeight}{suggest && lastPerf ? ' ↑' : ''}
-                    </span>
-                  )}
-                  {lastPerf && <span className="ex-guide__last">Last {lastPerf.sets.map(fmtSet).join(', ')}</span>}
-                  {plateTarget ? (
+              {/* the muscles it works (or your own form photo), what to do and
+                  the weight to try; last time and the coach's note open with
+                  the ⓘ, the rest is in ⋯ */}
+              <div className="ex-head">
+                {photo ? (
+                  <button className="media-thumb" aria-label={`Form reference for ${ex.name}`} onClick={() => setViewer(photo)}>
+                    {photo.type.startsWith('video') ? <video src={photo.url} muted playsInline preload="metadata" /> : <img src={photo.url} alt="" />}
+                    {photo.type.startsWith('video') && <span className="media-thumb__icon"><Icon name="play_arrow" size={24} fill /></span>}
+                  </button>
+                ) : (
+                  <ExercisePicture name={ex.name} sessionType={mode === 'check' ? 'stretch' : undefined} size={60} done={done} />
+                )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="row-between" style={{ alignItems: 'flex-start', gap: 6 }}>
+                    <div className="ex-name">
+                      {dotColor ? dot(dotColor) : null}
+                      {ex.name}
+                    </div>
                     <button
-                      className={'plate-btn' + (platesFor === exI ? ' plate-btn--on' : '')}
-                      aria-label={`Plate breakdown for ${plateTarget}kg`}
-                      onClick={() => setPlatesFor(platesFor === exI ? null : exI)}
+                      className="icon-btn"
+                      style={{ width: 32, height: 26 }}
+                      aria-label={`Options for ${ex.name}`}
+                      onClick={() => setSheet({ exI, mode: 'menu' })}
                     >
-                      <Icon name="weight" size={16} />
+                      <Icon name="more" size={22} />
                     </button>
-                  ) : null}
+                  </div>
+                  <div className="stats-wrap" style={{ marginTop: 6 }}>
+                    <b className="ex-dose">{ex.sets} × {ex.reps}</b>
+                    {tryWeight && (
+                      <span className="try-pill" role="img" aria-label={`Try ${tryWeight}`}>
+                        {suggest && lastPerf ? <Icon name="arrow_upward" size={14} /> : null}{tryWeight}
+                      </span>
+                    )}
+                    {ex.rest && parseInt(ex.rest, 10) !== 0 && <IconStat icon="rest" value={ex.rest} label="Rest" word="rest" />}
+                    {ex.rpe && <IconStat icon="effort" value={ex.rpe} label="RPE" word="effort" />}
+                    {plateTarget ? (
+                      <SmallIcon icon="weight" word="plates" on={platesFor === exI} label={`Plate breakdown for ${plateTarget}kg`} onClick={() => setPlatesFor(platesFor === exI ? null : exI)} />
+                    ) : null}
+                    {hasTip && (
+                      <SmallIcon icon="info" word="tips" on={tipOpen} label={`Tip for ${ex.name}`} onClick={() => setTips(tipOpen ? tips.filter((x) => x !== exI) : [...tips, exI])} />
+                    )}
+                  </div>
                 </div>
-              )}
+              </div>
               {plateInfo && (
                 <div className="plate-line">
                   {plateInfo.perSide.length
@@ -427,10 +431,13 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
                     : ''}
                 </div>
               )}
-              {!paired && ex.superset && (
-                <div className="superset-badge">Superset {ex.superset}</div>
+              {tipOpen && hasTip && (
+                <div className="ex-tips">
+                  {lastSets && <span role="img" aria-label={`Last time: ${lastSets}`}><Icon name="history" size={18} /> {lastSets}</span>}
+                  {ex.notes && <span style={{ color: 'var(--text-body)' }}><Icon name="coach" size={18} /> {ex.notes}</span>}
+                  {!paired && ex.superset && <span style={{ color: 'var(--green)' }}><Icon name="link" size={18} /> Superset {ex.superset}</span>}
+                </div>
               )}
-              {ex.notes && <p className="body ex-notes clamp" style={{ '--lines': 2 }}>{ex.notes}</p>}
               {editingCue === exI ? (
                 <div>
                   <textarea
@@ -462,9 +469,7 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
                       Cancel
                     </button>
                   </div>
-                  <p style={{ fontSize: 12, color: 'var(--dim)', marginTop: 6 }}>
-                    Photos stay on this device.
-                  </p>
+                  <p className="local-only"><Icon name="lock" size={14} fill /> Photos stay on this device</p>
                 </div>
               ) : cues[cueKey(ex.name)] ? (
                 <p
@@ -474,38 +479,24 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
                     setEditingCue(exI);
                   }}
                 >
-                  ✎ {cues[cueKey(ex.name)]}
+                  <Icon name="edit" size={16} /> {cues[cueKey(ex.name)]}
                 </p>
               ) : null}
-              {media[cueKey(ex.name)] && editingCue !== exI && (
-                <button
-                  className="media-thumb"
-                  aria-label={`Form reference for ${ex.name}`}
-                  onClick={() => setViewer(media[cueKey(ex.name)])}
-                >
-                  {media[cueKey(ex.name)].type.startsWith('video') ? (
-                    <video src={media[cueKey(ex.name)].url} muted playsInline preload="metadata" />
-                  ) : (
-                    <img src={media[cueKey(ex.name)].url} alt="" />
-                  )}
-                  <span className="media-thumb__icon">
-                    {media[cueKey(ex.name)].type.startsWith('video') ? '▶' : '🔍'}
-                  </span>
-                </button>
-              )}
             </div>
           );
         };
 
         const renderRow = (m, setI, dotColor) => {
           const { ex, exI, mode, lastPerf, suggest } = m;
-          const set = t.log[exI][setI];
+          const set = t.log[exI]?.[setI];
           if (!set) return null;
           return (
             <div key={`${exI}-${setI}`} className="set-row">
               {dotColor ? dot(dotColor) : null}
               <button
                 className={'set-chk' + (set.done ? ' set-chk-on' : '')}
+                aria-label={set.done ? `Set ${setI + 1} done` : `Set ${setI + 1}`}
+                aria-pressed={!!set.done}
                 onClick={() => toggleSet(exI, setI, set)}
               >
                 {set.done ? '✓' : setI + 1}
@@ -559,10 +550,10 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
                 </>
               )}
               {mode !== 'check' && (
-                // the effort tag only appears once the set is ticked — no
-                // "rate" on every untouched row (its space stays reserved)
+                // how it felt, as a face (easy · good · grind), once the set is
+                // ticked — its space stays reserved
                 <button
-                  className={'set-eff' + (set.effort ? ` set-eff--${set.effort}` : '')}
+                  className="set-face"
                   style={set.done || set.effort ? undefined : { visibility: 'hidden' }}
                   aria-label={`Effort for set ${setI + 1}: ${set.effort || 'not rated'}`}
                   onClick={() =>
@@ -574,7 +565,7 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
                     )
                   }
                 >
-                  {set.effort || 'rate'}
+                  <Face mood={EFFORT_MOOD[set.effort] ?? 0} size={28} blank={!set.effort} />
                 </button>
               )}
             </div>
@@ -596,7 +587,7 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
             renderedIdx.add(partnerI);
             const a = exMeta(exI);
             const b = exMeta(partnerI);
-            const rounds = Math.max(t.log[exI].length, t.log[partnerI].length);
+            const rounds = Math.max((t.log[exI] || []).length, (t.log[partnerI] || []).length);
             const rows = [];
             for (let r = 0; r < rounds; r++) {
               rows.push(renderRow(a, r, 'var(--green)'));
@@ -604,11 +595,11 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
             }
             cards.push(
               <div key={`ss-${exI}`} className="ex-card card--animate">
-                <div className="superset-badge" style={{ marginTop: 0, marginBottom: 6, fontWeight: 600 }}>
-                  Superset {ex.superset}
-                </div>
                 {renderHeader(a, 'var(--green)', true)}
-                <div style={{ height: 12 }} />
+                {/* the two are done back to back */}
+                <div className="superset-link" role="img" aria-label={`Superset ${ex.superset}`}>
+                  <Icon name="link" size={17} /> <Caption color="inherit">superset</Caption>
+                </div>
                 {renderHeader(b, 'var(--amber)', true)}
                 <div className="sets-list">{rows}</div>
               </div>
@@ -620,7 +611,7 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
               <div key={exI} className="ex-card card--animate">
                 {renderHeader(m, null, false)}
                 <div className="sets-list">
-                  {t.log[exI].map((set, setI) => renderRow(m, setI, null))}
+                  {(t.log[exI] || []).map((set, setI) => renderRow(m, setI, null))}
                 </div>
               </div>
             );
@@ -629,30 +620,21 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
         return cards;
       })()}
 
-      {p.cardio && (
-        <div className="card card--animate">
-          <div className="card__label">Cardio</div>
-          <p className="body">{[p.cardio.desc, p.cardio.duration].filter(Boolean).join(' · ')}</p>
-        </div>
+      {p.cardio && (p.cardio.desc || p.cardio.duration) && (
+        <Step figure={figureFor(p.cardio.desc, 'cardio')} lines={[p.cardio.desc, p.cardio.duration].filter(Boolean)} spoken="Cardio" />
       )}
-
-      {p.cooldown?.length > 0 && (
-        <div className="card card--animate">
-          <div className="card__label">Cool-down</div>
-          <p className="body">{p.cooldown.join(' · ')}</p>
-        </div>
-      )}
+      {p.cooldown?.length > 0 && <Step figure="self_improvement" lines={p.cooldown} spoken="Cool-down" />}
 
       {!harder && (
-        <button className="harder-btn" onClick={openHarder}>
-          Make it harder
+        <button className="harder-btn" aria-label="Make it harder" onClick={openHarder}>
+          <Icon name="flame" size={21} fill /> Harder
         </button>
       )}
 
       {harder && (
         <div className="card card--animate">
           <div className="row-between">
-            <div className="card__label">Push harder</div>
+            <span role="img" aria-label="Push harder"><Icon name="flame" size={24} fill style={{ color: 'var(--amber)' }} /></span>
             <button className="icon-btn" style={{ height: 28 }} aria-label="Close" onClick={() => setHarder(null)}>
               <Icon name="x" size={18} />
             </button>
@@ -661,9 +643,7 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
           {harder.caution && <p className="harder-note">{harder.caution}</p>}
 
           {harder.loading && (
-            <p className="body" style={{ color: 'var(--muted)' }}>
-              Picking upgrades…
-            </p>
+            <div className="spinner" role="status" aria-label="Picking upgrades" />
           )}
 
           {harder.error && <p className="body body--warn">{harder.error}</p>}
@@ -672,12 +652,15 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
             const done = harder.applied?.includes(i);
             return (
               <div key={i} className="harder-opt">
-                <div>
+                <ExercisePicture name={o.exercise?.name || o.target || ''} size={40} />
+                <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="body">{harderLabel(o)}</div>
                   {o.why && <div className="harder-why">{o.why}</div>}
                 </div>
                 <button
-                  className={'harder-apply' + (done ? ' harder-apply--done' : '')}
+                  className="icon-btn"
+                  aria-label={done ? 'Added' : 'Add it'}
+                  style={{ color: done ? 'var(--muted)' : 'var(--green)' }}
                   disabled={done}
                   onClick={() => {
                     if (applyHarder?.(o)) {
@@ -685,7 +668,7 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
                     }
                   }}
                 >
-                  {done ? '✓ In' : 'Apply'}
+                  <Icon name={done ? 'check_circle' : 'add_circle'} size={27} fill={done} />
                 </button>
               </div>
             );
@@ -711,7 +694,7 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
         const rows = t.log[sheet.exI] || [];
         const canDrop = rows.length > 1 && !setLogged(rows[rows.length - 1]);
         return (
-          <ActionSheet title={ex.name} onClose={() => setSheet(null)}>
+          <ActionSheet title={<span className="ex-cell"><ExercisePicture name={ex.name} size={44} /> {ex.name}</span>} label={ex.name} onClose={() => setSheet(null)}>
             {sheet.mode === 'menu' && (
               <>
                 {ex.alt && (
@@ -786,10 +769,10 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
 
             {sheet.mode === 'swap' && (
               <>
-                <p className="action-sheet__note">What did you do instead?</p>
                 <input
                   className="input"
-                  placeholder="e.g. Running"
+                  aria-label="What did you do instead?"
+                  placeholder="What did you do instead?"
                   value={swapDraft}
                   autoFocus
                   onChange={(e) => setSwapDraft(e.target.value.slice(0, 60))}
@@ -807,10 +790,7 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
 
             {sheet.mode === 'remove' && (
               <>
-                <p className="action-sheet__note">
-                  Skip it today?
-                  {rows.some(setLogged) ? ' Logged sets will be lost.' : ''}
-                </p>
+                {rows.some(setLogged) && <p className="action-sheet__note"><Icon name="alert" size={18} /> Its logged sets go too.</p>}
                 <button
                   className="action-sheet__go action-sheet__go--danger"
                   onClick={() => {
@@ -841,8 +821,8 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
           ) : (
             <img src={viewer.url} alt="Form reference" />
           )}
-          <button className="media-viewer__close" onClick={() => setViewer(null)}>
-            ✕
+          <button className="media-viewer__close" aria-label="Close photo" onClick={() => setViewer(null)}>
+            <Icon name="x" size={22} />
           </button>
         </div>
       )}
@@ -867,4 +847,30 @@ export default function Workout({ t, history = [], updateSet, swapExercise, rena
       )}
     </div>
   );
+}
+
+/** Warm-up, cardio, cool-down: a figure doing it and what to do. */
+function Step({ figure, lines, spoken }) {
+  return (
+    <div className="card card--animate step-card">
+      <span className="icon-well" style={{ width: 40, height: 40, color: 'var(--green)' }}><Icon name={figure} size={24} /></span>
+      <p className="body"><span className="sr-only">{spoken}: </span>{lines.join(' · ')}</p>
+    </div>
+  );
+}
+
+/** A small icon button with its word, among an exercise's numbers. */
+function SmallIcon({ icon, word, on, label, onClick }) {
+  return (
+    <button className="small-icon" aria-label={label} aria-pressed={on} style={{ color: on ? 'var(--amber)' : 'var(--muted)' }} onClick={onClick}>
+      <Icon name={icon} size={18} />
+      <Caption color="inherit" size={12}>{word}</Caption>
+    </button>
+  );
+}
+
+/** Two lines of text; tap to read the rest. */
+function Clamped({ text }) {
+  const [open, setOpen] = useState(false);
+  return <p className={'body clamp' + (open ? ' clamp--open' : '')} style={{ '--lines': 2 }} onClick={() => setOpen(!open)}>{text}</p>;
 }

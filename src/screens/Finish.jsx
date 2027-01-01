@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Header from '../components/Header';
+import Icon from '../components/Icon';
+import { EffortSlider } from '../components/Pictures';
+import { BodyPicker, ExercisePicture } from '../components/BodyMap';
 
 const CONFETTI_COLORS = ['#F5A623', '#39D0B8', '#F26D5B', '#7EA6F5', '#E4C1F9'];
 
@@ -38,48 +41,49 @@ export default function Finish({ fin, setFin, prs = [], onSave, onBack }) {
 
       {prs.length > 0 && (
         <div className="pr-banner">
-          <div className="pr-banner__title">🏆 New record{prs.length > 1 ? 's' : ''}</div>
+          <div className="pr-banner__title"><Icon name="trophy" size={24} fill /> New record{prs.length > 1 ? 's' : ''}</div>
           {prs.map((p) => (
-            <div key={p.name + p.kind} className="pr-banner__row">
-              {p.name} · {p.kind === 'weight' ? '' : 'e1RM '}{p.from} → {p.to}kg
+            <div key={p.name + p.kind} className="ex-row">
+              <ExercisePicture name={p.name} size={44} />
+              <span className="ex-row__name">{p.name}</span>
+              <span className="pr-banner__num">
+                <span style={{ color: 'var(--muted)' }}>{p.from}</span>
+                <Icon name="arrow_forward" size={16} style={{ color: 'var(--muted)' }} />
+                {p.to} kg
+                {p.kind !== 'weight' && <span className="caps" style={{ fontSize: 11 }}>1RM</span>}
+              </span>
             </div>
           ))}
         </div>
       )}
 
-      <div className="q-label q-label--row" style={{ marginTop: 0 }}>
-        <span>Effort (RPE)</span>
-        <span className="q-label__value">{fin.rpe}/10</span>
+      <div className="card" style={{ marginTop: 0 }}>
+        <EffortSlider rpe={fin.rpe} onChange={(rpe) => setFin({ ...fin, rpe })} />
+        <div className="ask-line">
+          <Icon name="pain" size={24} fill={!!fin.pain} style={{ color: fin.pain ? 'var(--red)' : 'var(--muted)' }} />
+          <span>Pain?</span>
+          {fin.pain && (
+            <button className="icon-btn" style={{ marginLeft: 'auto', width: 32, height: 28 }} aria-label="No pain" onClick={() => setFin({ ...fin, pain: '' })}>
+              <Icon name="x" size={20} />
+            </button>
+          )}
+        </div>
+        <BodyPicker text={fin.pain} height={230} onChange={(pain) => setFin({ ...fin, pain })} />
       </div>
-      <input
-        type="range"
-        className="slider"
-        min="1"
-        max="10"
-        step="1"
-        value={fin.rpe}
-        onChange={(e) => setFin({ ...fin, rpe: Number(e.target.value) })}
-      />
 
-      <div className="q-label">Any pain?</div>
-      <input
-        className="input"
-        style={{ marginTop: 0 }}
-        placeholder="None"
-        value={fin.pain}
-        onChange={(e) => setFin({ ...fin, pain: e.target.value })}
-      />
+      <div className="ask-line" style={{ border: 'none', margin: '14px 0 0', padding: 0 }}>
+        <Icon name="words" size={24} fill style={{ color: 'var(--muted)' }} />
+        <input
+          className="input"
+          style={{ marginTop: 0 }}
+          aria-label="Too easy? Too hard?"
+          placeholder="Too easy? Too hard?"
+          value={fin.feedback}
+          onChange={(e) => setFin({ ...fin, feedback: e.target.value })}
+        />
+      </div>
 
-      <div className="q-label">Too easy or too hard?</div>
-      <input
-        className="input"
-        style={{ marginTop: 0 }}
-        placeholder="e.g. curls felt brutal"
-        value={fin.feedback}
-        onChange={(e) => setFin({ ...fin, feedback: e.target.value })}
-      />
-
-      <button className="big-btn" onClick={onSave} style={{ marginTop: 28 }}>
+      <button className="big-btn" onClick={onSave} style={{ marginTop: 22 }}>
         Save session
       </button>
     </div>

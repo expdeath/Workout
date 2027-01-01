@@ -47,12 +47,15 @@ page.setDefaultTimeout(10000);
 page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
 page.on('pageerror', (e) => consoleErrors.push('PAGEERROR ' + e.message.slice(0, 200)));
 
-// Gemini, mocked: a plan for workout generation, a plain answer for everything else
+// Gemini, mocked: a plan for workout generation, a plain answer for everything
+// else — straight to Google, or through the COACH server with COACH Pro
 let geminiCalls = 0;
-await page.route('**/generativelanguage.googleapis.com/**', async (route) => {
-  geminiCalls++;
+let serverCalls = 0;
+let recoveryScore = 72; // undefined = the coach left it out
+await page.route(/generativelanguage\.googleapis\.com|cloudfunctions\.net\/coach$/, async (route) => {
+  if (route.request().url().endsWith('/coach')) serverCalls++; else geminiCalls++;
   const body = route.request().postData() || '';
-  const plan = { sessionType: 'Pull', title: 'Back & biceps', recoveryScore: 72, reasoning: 'Mock plan from the test.',
+  const plan = { sessionType: 'Pull', title: 'Back & biceps', recoveryScore, reasoning: 'Mock plan from the test.',
     warmup: ['5 min row'], cooldown: ['hang 30s'], estTimeMin: 45, concerns: '',
     exercises: [{ name: 'Lat Pulldown', sets: 3, reps: '8-10', rpe: '8', rest: '90s', suggestedWeight: '50kg', notes: '' },
                 { name: 'Seated Row', sets: 3, reps: '10', rpe: '8', rest: '90s', suggestedWeight: '45kg', notes: '' }] };
@@ -69,17 +72,31 @@ async function step(name, fn) {
 const btn = (re) => page.getByRole('button', { name: re }).filter({ visible: true }).first();
 const aria = (l) => page.locator(`button:visible[aria-label^="${l}"]`).first();
 const tab = (label) => page.locator('.tab-bar__item', { hasText: label });
+const mark = (re) => page.getByRole('img', { name: re }).filter({ visible: true }).first(); // a row's tick or amber mark
 const see = async (re, t = 8000) => page.getByText(re).first().waitFor({ state: 'visible', timeout: t });
+/** Set fields the app itself doesn't write, straight in the emulator. */
+const emuSet = async (path, fields) => {
+  const mask = Object.keys(fields).map((f) => `updateMask.fieldPaths=${f}`).join('&');
+  const r = await fetch(`http://127.0.0.1:8085/v1/projects/heath-9a322/databases/(default)/documents/${path}?${mask}`, {
+    method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+  if (!r.ok) throw new Error(`emulator ${r.status} ${await r.text()}`);
+};
+/** "Your own Gemini key" is hidden: nothing on the page may offer or mention it, not even folded away. */
+const noKeyOffered = async () => {
+  const m = (await page.evaluate(() => document.body.innerHTML)).match(/.{0,60}(api key|own (gemini )?key|gemini key|no key|AIzaSy).{0,60}/i);
+  if (m) throw new Error('a key is mentioned: ' + m[0]);
+};
 const closeSheet = async () => { await page.locator('.chat-sheet-backdrop').first().click({ position: { x: 20, y: 20 } }); await page.waitForTimeout(400); };
 
+let uid;
 await step('sign-up + consent screen', async () => {
   await page.goto(URL); await page.waitForTimeout(2000);
-  await page.evaluate(() => window.__emuSignIn(`tester-${Date.now()}@example.com`));
-  await page.waitForTimeout(1200); await page.reload(); await see(/your ai coach/i, 15000);
+  uid = await page.evaluate(() => window.__emuSignIn(`tester-${Date.now()}@example.com`).then((c) => c.user.uid));
+  await page.waitForTimeout(1200); await page.reload(); await see(/your ai coach/i, 15000); await noKeyOffered();
 });
 await step('allow AI → lands on Today (not Settings)', async () => {
-  await btn(/allow the ai coach/i).click(); await see(/ready/i); await tab('Today').waitFor();
-  if (await page.getByText(/advanced — your own gemini key/i).isVisible()) throw new Error('Settings opened');
+  await btn(/allow the ai coach/i).click(); await btn(/start workout/i).waitFor(); await tab('Today').waitFor();
+  if (await page.locator('.settings-row').count()) throw new Error('Settings opened');
 });
 await step('glass chrome present', async () => {
   const r = await page.evaluate(() => {
@@ -90,18 +107,20 @@ await step('glass chrome present', async () => {
   if (!r.tabRadius.startsWith('999') || !/blur/.test(r.tabBlur) || r.headerPos !== 'sticky') throw new Error(JSON.stringify(r));
 });
 await step('Start workout without AI → Pro sheet', async () => {
-  await btn(/start workout/i).click(); await see(/coach pro/i); await see(/use your own gemini key/i); await closeSheet();
+  await btn(/start workout/i).click(); await see(/coach pro/i); await noKeyOffered(); await closeSheet();
 });
 await step('chat without AI → Pro sheet', async () => {
   await aria('Ask the coach').click(); await see(/coach pro/i); await closeSheet();
 });
 await step('Workouts: build a saved workout by hand', async () => {
-  await page.getByText(/my workouts/i).first().click(); await page.waitForTimeout(800);
+  await aria('My workouts').click(); await see(/a photo of a program/i);
   await btn(/^new/i).click();
-  await page.getByPlaceholder('e.g. Upper A, Leg day, Daily core').fill('Upper A');
+  await page.getByPlaceholder('Name, e.g. Leg day').fill('Upper A');
   await page.getByPlaceholder('Exercise').first().fill('Bench Press');
   await page.getByPlaceholder('8-10').first().fill('8');
   await page.getByPlaceholder('auto').first().fill('60');
+  // the picture follows the name: a bench press lights the chest
+  if (!(await page.locator('.wk-row .ex-pic svg').count())) throw new Error('no muscle picture beside the exercise');
   await btn(/^save/i).click(); await see('Upper A');
 });
 await step('start saved workout (no AI) → check-in', async () => {
@@ -125,7 +144,12 @@ await step('log remaining sets', async () => {
   let c = await chks.count();
   for (let i = 0; i < c; i++) {
     const inputs = page.locator('.set-row').filter({ has: page.locator('.set-chk:not(.set-chk-on)') }).first().locator('.set-input');
-    if (await inputs.count() >= 2) { await inputs.nth(0).fill('62.5'); await inputs.nth(1).fill('8'); }
+    if (await inputs.count() >= 2) {
+      // typed key by key: a sync echo of "62" must not eat the ".5"
+      await inputs.nth(0).pressSequentially('62.5', { delay: 60 }); await inputs.nth(1).fill('8');
+      const typed = await inputs.nth(0).inputValue();
+      if (typed !== '62.5') throw new Error(`typed 62.5, the field says ${typed}`);
+    }
     await page.locator('.set-chk:not(.set-chk-on)').first().click(); await page.waitForTimeout(200);
   }
   if (await page.locator('.set-chk:not(.set-chk-on)').count()) throw new Error('sets left');
@@ -133,7 +157,10 @@ await step('log remaining sets', async () => {
 await step('finish → save session → Today shows done', async () => {
   await btn(/finish session/i).scrollIntoViewIfNeeded(); await btn(/finish session/i).click();
   await btn(/save session/i).waitFor(); await btn(/save session/i).click();
-  await see(/nice work|session done|done/i, 10000);
+  await page.getByRole('img', { name: 'Completed' }).filter({ visible: true }).first().waitFor();
+  // what was really lifted (60 × 8, then 62.5 × 8 twice), not the plan's target
+  await page.getByRole('img', { name: 'Lifted 1.5k kg' }).filter({ visible: true }).first().waitFor();
+  if (await page.getByRole('img', { name: /^Target load/ }).count()) throw new Error('the finished card still shows the target load');
 });
 await step('Log tab lists the session', async () => {
   await tab('Log').click(); await see(/bench press/i);
@@ -157,18 +184,19 @@ await step('Records shows the PRs', async () => {
 });
 await step('Progress has charts (2 sessions)', async () => {
   await tab('Progress').click(); await page.waitForTimeout(800);
-  if (await page.getByText(/log two sessions to unlock/i).isVisible()) throw new Error('still locked');
+  if (await page.getByText(/two sessions unlock/i).first().isVisible()) throw new Error('still locked');
+  await page.getByRole('img', { name: 'Muscle balance' }).filter({ visible: true }).waitFor();
 });
-await step('Settings: AI not set up, Advanced own key', async () => {
-  await tab('Settings').click(); await see(/not set up — coach pro or your own key/i);
-  await page.getByText(/^ai coach$/i).first().click(); await page.waitForTimeout(500);
-  await page.getByText(/advanced — your own gemini key/i).click();
-  await page.locator('input[placeholder="AIzaSy..."]').fill('AIzaFAKE-test-key');
-  await btn(/save key/i).click(); await see(/✓ saved/i, 5000);
-  // with a key, the Pro offer goes and the status line updates
-  if (await page.getByText(/get coach pro — no key needed/i).isVisible()) throw new Error('Pro offer still shown after saving a key');
+await step('Settings: the AI coach needs Pro, and no key is asked for', async () => {
+  await tab('Settings').click(); await mark(/not set up — needs coach pro/i).waitFor();
+  await page.getByText(/^ai coach$/i).first().click(); await btn(/^get coach pro$/i).waitFor(); await noKeyOffered();
+});
+await step('a key saved before the form was hidden still works', async () => {
+  await emuSet(`accounts/${uid}`, { geminiKey: { stringValue: 'AIzaFAKE-test-key' } });
+  // the coach is on: the Pro offer goes and the status line updates
+  await btn(/^get coach pro$/i).waitFor({ state: 'detached' }); await noKeyOffered();
   await page.locator('.panel-sheet .icon-btn').first().click(); await page.waitForTimeout(400);
-  await see(/ready/i);
+  await mark(/^ready/i).waitFor();
 });
 await step('coach chat answers (mock Gemini)', async () => {
   await aria('Ask the coach').click(); await page.waitForTimeout(600);
@@ -179,13 +207,23 @@ await step('coach chat answers (mock Gemini)', async () => {
 await step('AI plan generation (mock Gemini) → workout', async () => {
   await tab('Today').click(); await page.waitForTimeout(500);
   await btn(/plan another session|start workout/i).click(); await page.waitForTimeout(800);
-  const coachPlans = page.getByText(/coach plans it/i).first(); if (await coachPlans.isVisible()) await coachPlans.click();
+  await aria('Coach plans it').click();
   await btn(/build session/i).scrollIntoViewIfNeeded(); await btn(/build session/i).click();
   await see(/lat pulldown/i, 20000); await see(/seated row/i);
+  await page.getByRole('img', { name: 'Recovery 72' }).waitFor();
 });
 await step('cancel the AI session', async () => {
   await aria('Cancel this session').click();
-  await page.getByRole('button', { name: /^discard/i }).filter({ visible: true }).last().click(); await see(/ready|nice work|done/i);
+  await page.getByRole('button', { name: /^discard/i }).filter({ visible: true }).last().click(); await btn(/plan another session|start workout/i).waitFor();
+});
+await step('a plan without a recovery score shows none', async () => {
+  recoveryScore = undefined;
+  await btn(/plan another session|start workout/i).click(); await page.waitForTimeout(800);
+  await aria('Coach plans it').click(); await btn(/build session/i).scrollIntoViewIfNeeded(); await btn(/build session/i).click();
+  await see(/lat pulldown/i, 20000);
+  if (await page.getByRole('img', { name: /^Recovery/ }).filter({ visible: true }).count()) throw new Error('a made-up recovery score');
+  await aria('Cancel this session').click();
+  await page.getByRole('button', { name: /^discard/i }).filter({ visible: true }).last().click(); await btn(/plan another session|start workout/i).waitFor();
 });
 await step('search finds the exercise', async () => {
   await aria('Search').click(); await page.waitForTimeout(400);
@@ -201,20 +239,64 @@ await step('profile: rename shows in header', async () => {
   await aria('Profile').click(); await page.waitForTimeout(500);
   const name = page.locator('.panel-sheet input').first(); await name.fill('Abhi Test');
   await page.locator('.panel-sheet').getByRole('button', { name: /^save/i }).click(); await page.waitForTimeout(800);
-  await page.getByText(/(ready|nice work), abhi/i).filter({ visible: true }).first().waitFor();
+  if ((await page.locator('.tab-header__me .avatar').first().innerText()) !== 'AT') throw new Error('the initials did not change');
+});
+await step('restores a backup of 60 workouts, some from Apple Health', async () => {
+  const day = (n) => new Date(Date.now() - n * 86400000).toLocaleDateString('en-CA');
+  const sessions = Array.from({ length: 60 }, (_, i) => (i % 5 === 0
+    ? { id: `${day(i + 1)}#r${i}`, date: day(i + 1), finished: true, origin: 'health', originName: 'Apple Watch', durationMin: 30, kcal: 321, avgHr: 148,
+        plan: { sessionType: 'Cardio', title: '5.2km run', exercises: [{ name: 'Running', sets: 1, reps: '30 min' }] }, log: [[{ done: true, time: '30', dist: '5.2' }]] }
+    : i === 1 ? { id: `${day(2)}#w1`, date: day(2), finished: true, origin: 'health', originName: 'Apple Watch', durationMin: 52, kcal: 310, avgHr: 118,
+        plan: { sessionType: 'Strength', title: 'Strength training', exercises: [{ name: 'Strength training', sets: 1, reps: '' }] }, log: [[{ done: true, time: '52', dist: '' }]] }
+    : { id: `${day(i + 1)}#s${i}`, date: day(i + 1), finished: true, durationMin: 50,
+        plan: { sessionType: 'Pull', title: 'Pull day', exercises: [{ name: 'Deadlift', sets: 2, reps: '5' }] }, log: [[{ weight: '100', reps: '5', done: true }, { weight: '100', reps: '5', done: true }]], fin: { rpe: 7 } }));
+  const health = Array.from({ length: 40 }, (_, i) => ({ date: day(i), hrv: 55 + (i % 7), rhr: 57, sleepH: 7.2, steps: 8000 }));
+  await tab('Settings').click(); await page.locator('.settings-row', { hasText: 'Export workout log' }).click();
+  await page.locator('input[type=file][accept*="json"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'coach', sessions, health, events: [], deletedIds: [] })) });
+  await see(/restored 60 sessions/i, 20000);
+  await page.locator('.panel-sheet [aria-label="Close"]').click();
+  await page.locator('.settings-row', { hasText: 'Watch & Health' }).click();
+  await page.getByRole('img', { name: /from apple health or health connect: 13/i }).waitFor();
+  await page.locator('.panel-sheet [aria-label="Close"]').click();
+});
+await step('a run from Health: heart mark, measured calories, heart rate', async () => {
+  await tab('Log').click(); await page.getByRole('img', { name: 'From Health' }).filter({ visible: true }).first().waitFor();
+  await page.locator('.card--tappable').filter({ hasText: 'Running' }).first().click();
+  await page.getByRole('img', { name: 'Calories 321 cal' }).waitFor(); await page.getByRole('img', { name: 'Average heart rate 148' }).waitFor();
+  await page.locator('.icon-btn--back').click(); await tab('Today').click();
+});
+await step('a gym session only the watch recorded: its minutes, never "0 kg"', async () => {
+  await tab('Log').click();
+  const card = page.locator('.card--tappable').filter({ hasText: 'Strength' }).first();
+  await card.getByRole('img', { name: 'Time 52 min' }).waitFor(); await card.locator('.ex-pic').first().waitFor();
+  if (/kg/.test(await card.textContent()) || await card.getByRole('img', { name: /^Sets/ }).count()) throw new Error(await card.textContent());
+  await tab('Today').click();
+});
+await step('with COACH Pro the coach answers through the COACH server', async () => {
+  await emuSet(`entitlements/${uid}`, { pro: { booleanValue: true } });
+  await tab('Settings').click(); await mark(/^ready · coach pro/i).waitFor();
+  await page.getByText(/^ai coach$/i).first().click(); await see(/included in coach pro/i); await noKeyOffered();
+  await page.locator('.panel-sheet .icon-btn').first().click(); await page.waitForTimeout(400);
+  const direct = geminiCalls;
+  await aria('Ask the coach').click(); await page.waitForTimeout(600);
+  const inp = page.locator('.chat-sheet input, .chat-sheet textarea').first();
+  await inp.fill('and the cool-down?'); await inp.press('Enter');
+  await page.getByText(/mock coach: warm up/i).nth(1).waitFor(); await closeSheet();
+  if (!serverCalls || geminiCalls !== direct) throw new Error(`server ${serverCalls}, straight to Google ${geminiCalls - direct}`);
 });
 await step('desktop layout (1440px)', async () => {
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(800);
-  for (const t of ['Today', 'Log', 'Progress', 'Records', 'Settings']) {
+  for (const t of ['Today', 'Log', 'Workouts', 'Progress', 'Records', 'Settings']) {
     await page.locator('.tab-header__link', { hasText: t }).first().click(); await page.waitForTimeout(700);
     await page.screenshot({ path: `${S}/e2e-desk-${t}.png` });
   }
+  await noKeyOffered(); // Settings, every section open
   const pos = await page.evaluate(() => getComputedStyle(document.querySelector('.tab-header')).backdropFilter);
   if (!/blur/.test(pos)) throw new Error('desktop nav not glass: ' + pos);
 });
 const failed = results.filter((r) => r[0] === 'FAIL').length;
 console.log(results.map((r) => r.join('  ')).join('\n'));
-console.log(`\n${results.length - failed}/${results.length} steps passed · gemini calls: ${geminiCalls}`);
+console.log(`\n${results.length - failed}/${results.length} steps passed · gemini calls: ${geminiCalls} straight, ${serverCalls} through the server`);
 console.log('console errors:', consoleErrors.length ? '\n  ' + [...new Set(consoleErrors)].join('\n  ') : 'none');
 console.log(`screenshots: ${S}/`);
 await browser.close();

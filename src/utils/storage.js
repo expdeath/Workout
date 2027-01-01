@@ -22,18 +22,25 @@ export async function saveKey(key, value) {
   await cloudSetState(key, value);
 }
 
-// ── Gemini key: invited accounts share the owner's (config/shared);
-//    self-serve accounts bring their own (accounts/{id}.geminiKey) ──
+// ── Gemini key: invited accounts share the owner's (config/shared).
+//    Everyone else gets the coach with COACH Pro; a self-serve account
+//    that saved a key of its own before the form was hidden
+//    (accounts/{id}.geminiKey) keeps using it ──
+
+/** The "your own Gemini key" form, hidden from everyone since 2027-01-01 —
+ *  the owner too, who changes the shared key in the Firebase console
+ *  (docs/accounts.md). true brings it back in Settings and the Pro sheet. */
+const OWN_KEY_FORM = false;
 
 export function getApiKey() {
   return (currentAccount()?.selfServe ? cloudAccountDoc().geminiKey : cloudShared().geminiKey) || '';
 }
 
-/** Can the AI coach run at all? A key (own or shared), or COACH Pro. */
+/** Can the AI coach run at all? A saved key (shared or own), or COACH Pro. */
 export const aiReady = () => !!getApiKey() || cloudProActive();
 
-/** Can this account change its key? The owner (shared) or a self-serve account (own). */
-export const canSetApiKey = () => !!(currentAccount()?.admin || currentAccount()?.selfServe);
+/** Is this account offered the key form? The owner (shared key) and self-serve accounts (their own), while it isn't hidden. */
+export const canSetApiKey = () => OWN_KEY_FORM && !!(currentAccount()?.admin || currentAccount()?.selfServe);
 
 export function setApiKey(key) {
   if (!canSetApiKey() || key === getApiKey()) return;

@@ -1,8 +1,14 @@
 # COACH Pro — setup
 
 COACH Pro ($4.99/month, 7-day free trial) runs the AI coach on COACH's
-server with your Gemini key, so subscribers don't need a key of their
-own. Everything else stays free, including the AI with a user's own key.
+server with your Gemini key. Everything else stays free.
+
+Since 2027-01-01 no app offers the “your own Gemini key” option, so Pro is
+the only way a new account gets the AI coach. Invited accounts still share
+your key (`config/shared`), and a key someone saved earlier keeps working.
+To bring the option back, set `OWN_KEY_FORM` to true in
+`src/utils/storage.js` and `sync/Cloud.kt`, and `ownKeyForm` in
+`Sync/Cloud.swift`.
 
 ## How it fits together
 
@@ -28,7 +34,7 @@ App/website ── AI request + sign-in token ──▶ functions: coach ── 
   `Screens/ProView.swift`. Web: `src/screens/Pro.jsx`
   (`@revenuecat/purchases-js`, loaded only at checkout).
 - **Switched off** until the keys below are filled in: the website and the
-  app show “Coming soon”.
+  apps show “Coming soon”, and new accounts have no AI coach.
 
 ## Your steps
 
@@ -81,7 +87,7 @@ push the website and build the app as usual.
 
 ### 6. Test before going live
 Use Stripe test mode and App Store sandbox testers: buy, check that
-Settings shows “Pro · free trial”, plan a session with no key, cancel,
+Settings shows “Pro · free trial”, plan a session, cancel,
 let it expire, restore on iPhone.
 
 ## Costs to expect

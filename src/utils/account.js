@@ -1,8 +1,8 @@
 // ── Accounts: Google sign-in + the Firestore allowlist ───────────
 // allowlist/{email} → accountId. Anyone can sign in: a Google account's
-// first sign-in creates its own entry and empty account (selfServe; it
-// brings its own Gemini key). Entries the owner adds are "invited" and
-// share the owner's key. Signing in with that Google account opens the
+// first sign-in creates its own entry and empty account (selfServe; the
+// AI coach comes with COACH Pro). Entries the owner adds are "invited" and
+// share the owner's Gemini key. Signing in with that Google account opens the
 // same account on any device; blocked: true on an entry turns it off.
 
 import {

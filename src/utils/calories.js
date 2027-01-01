@@ -29,8 +29,10 @@ export function latestBodyWeightKg(healthRows, fallback = DEFAULT_BODY_KG) {
   return best ? best.weightKg : fallback;
 }
 
-/** Estimated calories burned for one session, given a body weight. */
+/** Calories burned in one session: what a watch measured, else an estimate
+ *  for this body weight. */
 export function estimateSessionCalories(session, bodyKg = DEFAULT_BODY_KG) {
+  if (session?.kcal != null) return session.kcal;
   const sessionType = session?.plan?.sessionType;
   if (!sessionType || sessionType === 'Rest Day') return 0;
   const met = MET_BY_SESSION_TYPE[sessionType] ?? DEFAULT_MET;

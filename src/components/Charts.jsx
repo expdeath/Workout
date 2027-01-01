@@ -1,4 +1,5 @@
 import React, { useState, useRef, useId } from 'react';
+import { isoDay } from '../utils/helpers';
 
 // ── SVG charts ───────────────────────────────────────────────────
 // Specs: 2.5px smoothed lines w/ round caps, a fading gradient area, ≥8px end markers
@@ -43,6 +44,9 @@ function niceTicks(max) {
 
 const fmtN = (n) =>
   n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString();
+
+/** A value with its unit: 62.5kg, 12.7t (not "13kkg"), 54ms. */
+const withUnit = (n, unit) => (unit === 'kg' && n >= 10000 ? `${Math.round(n / 100) / 10}t` : `${fmtN(n)}${unit}`);
 
 function Tooltip({ x, y, lines, vw = W }) {
   const w = 8 + Math.max(...lines.map((l) => l.length)) * 6.4;
@@ -135,14 +139,16 @@ export function LineChart({ points, unit = '', color = 'var(--amber)', width: vw
         {points[last].label}
       </text>
       {active == null && (
-        <text x={Math.min(xOf(last) + 8, vw - 2)} y={yOf(points[last].value) - 8}
-          textAnchor="end" fontSize="12" fontWeight="700" fontFamily={FONT} fill="#F8FAFC">
-          {fmtN(points[last].value)}{unit}
+        // under the dot when the line comes down to it, and with an edge in
+        // the card's colour, so the line never runs through the number
+        <text x={Math.min(xOf(last) + 8, vw - 2)} y={yOf(points[last].value) + (points[last - 1]?.value > points[last].value && yOf(points[last].value) + 20 < vh - PAD.b ? 20 : -9)}
+          textAnchor="end" fontSize="12" fontWeight="700" fontFamily={FONT} fill="#F8FAFC" stroke={SURFACE} strokeWidth="4" strokeLinejoin="round" style={{ paintOrder: 'stroke' }}>
+          {withUnit(points[last].value, unit)}
         </text>
       )}
       {active != null && (
         <Tooltip x={xOf(active)} y={yOf(points[active].value)}
-          lines={[points[active].label, `${fmtN(points[active].value)}${unit}`]} vw={vw} />
+          lines={[points[active].label, withUnit(points[active].value, unit)]} vw={vw} />
       )}
     </svg>
   );
@@ -156,6 +162,7 @@ export function LineChart({ points, unit = '', color = 'var(--amber)', width: vw
 export function TrainingHeatmap({ days, weeks = 16, cellHeight }) {
   const MS = 86400000;
   const now = new Date();
+  now.setHours(12, 0, 0, 0); // from noon, so a clock change can't repeat or skip a day
   const shift = (now.getDay() + 6) % 7; // Mon=0
   const monday = new Date(now.getTime() - shift * MS);
   const vols = [...days.values()].map((d) => d.volume).filter((v) => v > 0).sort((a, b) => a - b);
@@ -165,7 +172,7 @@ export function TrainingHeatmap({ days, weeks = 16, cellHeight }) {
   for (let w = weeks - 1; w >= 0; w--) {
     for (let d = 0; d < 7; d++) {
       const dt = new Date(monday.getTime() - w * 7 * MS + d * MS);
-      const iso = new Date(dt.getTime() + 12 * 3600000).toISOString().slice(0, 10);
+      const iso = isoDay(dt);
       const future = dt.getTime() > now.getTime() + 12 * 3600000;
       const day = days.get(iso);
       const level = !day ? 0 : !day.volume ? 'cardio' : day.volume > t2 ? 3 : day.volume > t1 ? 2 : 1;
@@ -246,12 +253,12 @@ export function BarChart({ bars, unit = '', color = 'var(--chart-amber)', width:
       {active == null && bars[last].value > 0 && (
         <text x={xOf(last) + bw / 2} y={yOf(bars[last].value) - 6} textAnchor="middle"
           fontSize="11" fontFamily={FONT} fill="#C7CEDC">
-          {fmtN(bars[last].value)}{unit}
+          {withUnit(bars[last].value, unit)}
         </text>
       )}
       {active != null && (
         <Tooltip x={xOf(active) + bw / 2} y={yOf(bars[active].value)}
-          lines={[bars[active].label, `${fmtN(bars[active].value)}${unit}`]} vw={vw} />
+          lines={[bars[active].label, withUnit(bars[active].value, unit)]} vw={vw} />
       )}
     </svg>
   );

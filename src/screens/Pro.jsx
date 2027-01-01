@@ -6,8 +6,8 @@ import { logEvent } from '../db/db';
 import { getApiKey, setApiKey, canSetApiKey } from '../utils/storage';
 import { PanelSheet } from '../components/Shell';
 
-// COACH Pro: the AI coach without bringing your own Gemini key — the
-// COACH server answers with the owner's key (functions/index.js).
+// COACH Pro: the AI coach, answered by the COACH server with the owner's
+// Gemini key (functions/index.js).
 // Sold here through RevenueCat Web Billing (Stripe) and on iPhone through
 // Apple; either way one entitlement, entitlements/{accountId}, written by
 // the server. docs/subscriptions.md has the setup.
@@ -15,7 +15,7 @@ import { PanelSheet } from '../components/Shell';
 const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
 export const PRO_FEATURES = [
-  'The AI coach with no API key to set up',
+  'The AI coach, with nothing to set up',
   'Session plans, check-ins, coach chat, reviews and “Build with coach”',
   `Up to ${PRO_PRICE.dailyLimit} coach requests a day`,
   'Everything else in COACH stays free',
@@ -56,7 +56,7 @@ export default function ProSection({ onChange }) {
           {pro.store && <span className="caps" style={{ fontSize: 11 }}>{pro.store === 'app_store' ? 'via App Store' : 'via the website'}</span>}
         </div>
         <p className="body" style={{ marginTop: 10 }}>
-          The AI coach runs on COACH's server — no key needed.{' '}
+          The AI coach runs on COACH's server.{' '}
           {pro.expiresAt ? `${pro.willRenew ? 'Renews' : 'Ends'} ${fmtDate(pro.expiresAt)}.` : ''}
         </p>
         <p className="body consent__small">Up to {PRO_PRICE.dailyLimit} coach requests a day.</p>
@@ -91,7 +91,7 @@ export default function ProSection({ onChange }) {
           {busy ? 'Opening checkout…' : `Start ${PRO_PRICE.trialDays}-day free trial`}
         </button>
       ) : (
-        <p className="body" style={{ marginTop: 12, color: 'var(--amber-text)' }}>Coming soon — you can keep using your own key meanwhile.</p>
+        <p className="body" style={{ marginTop: 12, color: 'var(--amber-text)' }}>Coming soon.</p>
       )}
       {msg && <p className="body" style={{ marginTop: 8, color: 'var(--amber-text)' }}>{msg}</p>}
       <p className="body consent__small" style={{ marginTop: 10 }}>
@@ -103,9 +103,10 @@ export default function ProSection({ onChange }) {
   );
 }
 
-/** The bring-your-own-key form (free; Settings → AI Coach → Advanced, and
- *  the bottom of ProSheet). Self-serve accounts set their own key; the
- *  admin sets the one invited accounts share. */
+/** The bring-your-own-key form (Settings → AI Coach → Advanced, and the
+ *  bottom of ProSheet) — hidden for now: OWN_KEY_FORM in utils/storage.js.
+ *  Self-serve accounts set their own key; the admin sets the one invited
+ *  accounts share. */
 export function OwnKeyForm({ onSaved }) {
   const selfServe = !!currentAccount()?.selfServe;
   const [key, setKey] = useState(getApiKey());
@@ -135,9 +136,8 @@ export function OwnKeyForm({ onSaved }) {
   );
 }
 
-/** Shown when someone without COACH Pro or a key of their own reaches for
- *  the AI coach (generating a session, the chat, "Build with coach"): the
- *  Pro offer, and underneath it the free alternative — your own key. */
+/** Shown when someone without the AI coach reaches for it (generating a
+ *  session, the chat, "Build with coach"): the Pro offer. */
 export function ProSheet({ onClose }) {
   return (
     <PanelSheet title="AI Coach" onClose={onClose}>
