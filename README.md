@@ -19,7 +19,7 @@ Built with React + Vite, hand-rolled SVG charts, IndexedDB, and the Gemini API.
 
 ## Testing
 
-`npm run e2e` runs the website's end-to-end test: 28 steps covering sign-up,
+`npm run e2e` runs the website's end-to-end test: 30 steps covering sign-up,
 the Pro offer, saved workouts, logging, history, records, settings, the AI
 coach (mocked), search, restoring a backup, workouts that came from a phone's
 Health app and the desktop layout. It starts the Firebase

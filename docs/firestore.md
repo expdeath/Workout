@@ -17,7 +17,7 @@ moves to native HealthKit in the iOS app (the Shortcut → GitHub
 allowlist/{email}                  { accountId, name, admin, selfServe?, blocked?, createdAt? }
 config/shared                      { geminiKey }                   read: invited accounts only
 accounts/{accountId}               { name, backupMeta{app,version}, github{repo,token},
-                                     geminiKey (self-serve only),
+                                     geminiKey (self-serve, saved before 2027),
                                      migratedFrom{repo,at,inboxFiles}, createdAt }
 accounts/{a}/sessions/{id}          one workout — same object as before. From a phone's Health app:
                                      origin "health", originName (the watch or app), and on any
@@ -58,8 +58,10 @@ Any Google account can sign in. On first sign-in the client
 selfServe: true, createdAt }` and `accounts/{uid}` = `{ name,
 createdAt }`; the rules accept exactly that shape and nothing else.
 Entries the owner adds by hand (no `selfServe`) are **invited**: they
-read the shared Gemini key. Self-serve accounts never see it — they
-save their own in `accounts/{id}.geminiKey` (Settings → AI Coach).
+read the shared Gemini key. Self-serve accounts never see it — they get
+the AI coach with COACH Pro. One that saved a key of its own while the
+apps still offered that (until 2027-01-01) keeps using it, from
+`accounts/{id}.geminiKey`.
 To turn an account off, set `blocked: true` on its allowlist entry
 in the console (deleting the entry would just let it sign up again).
 

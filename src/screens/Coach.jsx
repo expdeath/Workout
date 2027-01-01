@@ -63,7 +63,7 @@ export default function Coach({ history, todayPlan, onClose }) {
     } catch (e) {
       setError(
         /status|empty/i.test(e.message || '')
-          ? 'The coach didn’t answer — check your API key in Settings, then try again.'
+          ? 'The coach didn’t answer — try again.'
           : e.message || 'The coach is unreachable — try again.'
       );
     }

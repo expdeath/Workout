@@ -110,7 +110,7 @@ const guessType = (w) => {
   return 'Full Body';
 };
 
-/** The plan a saved workout becomes without the AI (no key, offline, or
+/** The plan a saved workout becomes without the AI (no AI coach, offline, or
  *  the coach failed): exactly as written, weights from your history. */
 export function templateToPlan(w, history) {
   const ex = w.exercises.map((e) => planExercise(e, history));

@@ -47,11 +47,13 @@ page.setDefaultTimeout(10000);
 page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text().slice(0, 200)); });
 page.on('pageerror', (e) => consoleErrors.push('PAGEERROR ' + e.message.slice(0, 200)));
 
-// Gemini, mocked: a plan for workout generation, a plain answer for everything else
+// Gemini, mocked: a plan for workout generation, a plain answer for everything
+// else — straight to Google, or through the COACH server with COACH Pro
 let geminiCalls = 0;
+let serverCalls = 0;
 let recoveryScore = 72; // undefined = the coach left it out
-await page.route('**/generativelanguage.googleapis.com/**', async (route) => {
-  geminiCalls++;
+await page.route(/generativelanguage\.googleapis\.com|cloudfunctions\.net\/coach$/, async (route) => {
+  if (route.request().url().endsWith('/coach')) serverCalls++; else geminiCalls++;
   const body = route.request().postData() || '';
   const plan = { sessionType: 'Pull', title: 'Back & biceps', recoveryScore, reasoning: 'Mock plan from the test.',
     warmup: ['5 min row'], cooldown: ['hang 30s'], estTimeMin: 45, concerns: '',
@@ -72,16 +74,29 @@ const aria = (l) => page.locator(`button:visible[aria-label^="${l}"]`).first();
 const tab = (label) => page.locator('.tab-bar__item', { hasText: label });
 const mark = (re) => page.getByRole('img', { name: re }).filter({ visible: true }).first(); // a row's tick or amber mark
 const see = async (re, t = 8000) => page.getByText(re).first().waitFor({ state: 'visible', timeout: t });
+/** Set fields the app itself doesn't write, straight in the emulator. */
+const emuSet = async (path, fields) => {
+  const mask = Object.keys(fields).map((f) => `updateMask.fieldPaths=${f}`).join('&');
+  const r = await fetch(`http://127.0.0.1:8085/v1/projects/heath-9a322/databases/(default)/documents/${path}?${mask}`, {
+    method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
+  if (!r.ok) throw new Error(`emulator ${r.status} ${await r.text()}`);
+};
+/** "Your own Gemini key" is hidden: nothing on the page may offer or mention it, not even folded away. */
+const noKeyOffered = async () => {
+  const m = (await page.evaluate(() => document.body.innerHTML)).match(/.{0,60}(api key|own (gemini )?key|gemini key|no key|AIzaSy).{0,60}/i);
+  if (m) throw new Error('a key is mentioned: ' + m[0]);
+};
 const closeSheet = async () => { await page.locator('.chat-sheet-backdrop').first().click({ position: { x: 20, y: 20 } }); await page.waitForTimeout(400); };
 
+let uid;
 await step('sign-up + consent screen', async () => {
   await page.goto(URL); await page.waitForTimeout(2000);
-  await page.evaluate(() => window.__emuSignIn(`tester-${Date.now()}@example.com`));
-  await page.waitForTimeout(1200); await page.reload(); await see(/your ai coach/i, 15000);
+  uid = await page.evaluate(() => window.__emuSignIn(`tester-${Date.now()}@example.com`).then((c) => c.user.uid));
+  await page.waitForTimeout(1200); await page.reload(); await see(/your ai coach/i, 15000); await noKeyOffered();
 });
 await step('allow AI → lands on Today (not Settings)', async () => {
   await btn(/allow the ai coach/i).click(); await btn(/start workout/i).waitFor(); await tab('Today').waitFor();
-  if (await page.getByText(/advanced — your own gemini key/i).isVisible()) throw new Error('Settings opened');
+  if (await page.locator('.settings-row').count()) throw new Error('Settings opened');
 });
 await step('glass chrome present', async () => {
   const r = await page.evaluate(() => {
@@ -92,7 +107,7 @@ await step('glass chrome present', async () => {
   if (!r.tabRadius.startsWith('999') || !/blur/.test(r.tabBlur) || r.headerPos !== 'sticky') throw new Error(JSON.stringify(r));
 });
 await step('Start workout without AI → Pro sheet', async () => {
-  await btn(/start workout/i).click(); await see(/coach pro/i); await see(/use your own gemini key/i); await closeSheet();
+  await btn(/start workout/i).click(); await see(/coach pro/i); await noKeyOffered(); await closeSheet();
 });
 await step('chat without AI → Pro sheet', async () => {
   await aria('Ask the coach').click(); await see(/coach pro/i); await closeSheet();
@@ -172,14 +187,14 @@ await step('Progress has charts (2 sessions)', async () => {
   if (await page.getByText(/two sessions unlock/i).first().isVisible()) throw new Error('still locked');
   await page.getByRole('img', { name: 'Muscle balance' }).filter({ visible: true }).waitFor();
 });
-await step('Settings: AI not set up, Advanced own key', async () => {
-  await tab('Settings').click(); await mark(/not set up — coach pro or your own key/i).waitFor();
-  await page.getByText(/^ai coach$/i).first().click(); await page.waitForTimeout(500);
-  await page.getByText(/advanced — your own gemini key/i).click();
-  await page.locator('input[placeholder="AIzaSy..."]').fill('AIzaFAKE-test-key');
-  await btn(/save key/i).click(); await see(/✓ saved/i, 5000);
-  // with a key, the Pro offer goes and the status line updates
-  if (await page.getByText(/get coach pro — no key needed/i).isVisible()) throw new Error('Pro offer still shown after saving a key');
+await step('Settings: the AI coach needs Pro, and no key is asked for', async () => {
+  await tab('Settings').click(); await mark(/not set up — needs coach pro/i).waitFor();
+  await page.getByText(/^ai coach$/i).first().click(); await btn(/^get coach pro$/i).waitFor(); await noKeyOffered();
+});
+await step('a key saved before the form was hidden still works', async () => {
+  await emuSet(`accounts/${uid}`, { geminiKey: { stringValue: 'AIzaFAKE-test-key' } });
+  // the coach is on: the Pro offer goes and the status line updates
+  await btn(/^get coach pro$/i).waitFor({ state: 'detached' }); await noKeyOffered();
   await page.locator('.panel-sheet .icon-btn').first().click(); await page.waitForTimeout(400);
   await mark(/^ready/i).waitFor();
 });
@@ -257,18 +272,31 @@ await step('a gym session only the watch recorded: its minutes, never "0 kg"', a
   if (/kg/.test(await card.textContent()) || await card.getByRole('img', { name: /^Sets/ }).count()) throw new Error(await card.textContent());
   await tab('Today').click();
 });
+await step('with COACH Pro the coach answers through the COACH server', async () => {
+  await emuSet(`entitlements/${uid}`, { pro: { booleanValue: true } });
+  await tab('Settings').click(); await mark(/^ready · coach pro/i).waitFor();
+  await page.getByText(/^ai coach$/i).first().click(); await see(/included in coach pro/i); await noKeyOffered();
+  await page.locator('.panel-sheet .icon-btn').first().click(); await page.waitForTimeout(400);
+  const direct = geminiCalls;
+  await aria('Ask the coach').click(); await page.waitForTimeout(600);
+  const inp = page.locator('.chat-sheet input, .chat-sheet textarea').first();
+  await inp.fill('and the cool-down?'); await inp.press('Enter');
+  await page.getByText(/mock coach: warm up/i).nth(1).waitFor(); await closeSheet();
+  if (!serverCalls || geminiCalls !== direct) throw new Error(`server ${serverCalls}, straight to Google ${geminiCalls - direct}`);
+});
 await step('desktop layout (1440px)', async () => {
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(800);
   for (const t of ['Today', 'Log', 'Workouts', 'Progress', 'Records', 'Settings']) {
     await page.locator('.tab-header__link', { hasText: t }).first().click(); await page.waitForTimeout(700);
     await page.screenshot({ path: `${S}/e2e-desk-${t}.png` });
   }
+  await noKeyOffered(); // Settings, every section open
   const pos = await page.evaluate(() => getComputedStyle(document.querySelector('.tab-header')).backdropFilter);
   if (!/blur/.test(pos)) throw new Error('desktop nav not glass: ' + pos);
 });
 const failed = results.filter((r) => r[0] === 'FAIL').length;
 console.log(results.map((r) => r.join('  ')).join('\n'));
-console.log(`\n${results.length - failed}/${results.length} steps passed · gemini calls: ${geminiCalls}`);
+console.log(`\n${results.length - failed}/${results.length} steps passed · gemini calls: ${geminiCalls} straight, ${serverCalls} through the server`);
 console.log('console errors:', consoleErrors.length ? '\n  ' + [...new Set(consoleErrors)].join('\n  ') : 'none');
 console.log(`screenshots: ${S}/`);
 await browser.close();

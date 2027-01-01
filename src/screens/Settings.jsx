@@ -319,9 +319,7 @@ export default function Settings({ history, onClearHistory, onDataImported, onSy
     ? 'Ready · COACH Pro'
     : getApiKey()
     ? getAISettings().profile ? 'Ready · profile set' : 'Ready · add your profile'
-    : canSetApiKey()
-    ? 'Not set up — COACH Pro or your own key'
-    : 'No key yet — ask whoever invited you';
+    : 'Not set up — needs COACH Pro';
   const lastSync = getLastSync();
   const syncStatus =
     lastSync?.status === 'ok'
@@ -412,13 +410,13 @@ export default function Settings({ history, onClearHistory, onDataImported, onSy
         )}
 
         {cloudProActive() && (
-          <p className="icon-line" style={{ color: 'var(--green)', fontSize: 13 }}><Icon name="workspace_premium" size={18} fill /> COACH Pro — no key needed</p>
+          <p className="icon-line" style={{ color: 'var(--green)', fontSize: 13 }}><Icon name="workspace_premium" size={18} fill /> Included in COACH Pro</p>
         )}
         {!cloudProActive() && !aiReady() && (
-          <button className="big-btn" onClick={() => openSheet('pro')}>Get COACH Pro — no key needed</button>
+          <button className="big-btn" onClick={() => openSheet('pro')}>Get COACH Pro</button>
         )}
         {canSetApiKey() && !cloudProActive() && (
-          // bring your own key: free, but not what most people want first
+          // hidden: OWN_KEY_FORM in utils/storage.js
           <details className="consent__details" style={{ marginTop: 14 }}>
             <summary>Advanced — your own Gemini key</summary>
             {/* re-render so the Pro offer and status line see the new key */}
@@ -426,7 +424,7 @@ export default function Settings({ history, onClearHistory, onDataImported, onSy
           </details>
         )}
 
-        <div className="q-label" style={canSetApiKey() ? undefined : { marginTop: 0 }}>About you</div>
+        <div className="q-label">About you</div>
         <textarea
           className="input textarea"
           style={{ marginTop: 6, minHeight: 80 }}
@@ -820,7 +818,7 @@ export default function Settings({ history, onClearHistory, onDataImported, onSy
           <ul className="body consent__small" style={{ paddingLeft: 18 }}>
             <li>every logged session, set and personal record</li>
             <li>Apple Health / Watch data, check-ins, coach chats and reports</li>
-            <li>saved workouts, settings, your Gemini key and GitHub token</li>
+            <li>saved workouts, settings and your GitHub token</li>
             <li>your sign-in — signing in again starts a brand-new, empty account</li>
           </ul>
           <p className="body consent__small">

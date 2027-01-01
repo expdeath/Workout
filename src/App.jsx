@@ -339,7 +339,7 @@ export default function App() {
   // ── AI call ──
   async function generateWorkout(checkin) {
     // a saved workout runs as written without the coach; anything else
-    // needs it, so offer Pro (or a key) instead of failing
+    // needs it, so offer Pro instead of failing
     if (!aiReady() && !getWorkout(checkin.templateId)) {
       setSheet('pro');
       return;
@@ -404,7 +404,7 @@ export default function App() {
     } catch (e) {
       console.error(e);
       logEvent('generation_failed', { message: e.message });
-      setError(e.message || "Couldn't build today's session. Check Settings for your API key, then try again.");
+      setError(e.message || "Couldn't build today's session — try again.");
       setScreen('checkin');
     }
   }
@@ -819,7 +819,7 @@ export default function App() {
       setScreen('records');
     },
     history,
-    // the coach chat — or, without Pro or a key, the offer
+    // the coach chat — or, without the AI coach, the Pro offer
     openChat: () => (aiReady() ? setChatOpen(true) : setSheet('pro')),
     openSheet: (s) => {
       if (s === 'notifications') {

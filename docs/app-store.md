@@ -17,7 +17,7 @@ What the app already does for App Review, and the steps that need you
 | **Crash reports** | Firebase Crashlytics, anonymous, on by default; Settings → Privacy turns them off (`App/Diagnostics.swift`). Release builds upload the dSYM. |
 | **App Check** | App Attest in release builds, the debug provider in debug (`App/Diagnostics.swift`). **Not enforced yet** — see step 6. |
 | **2.5.4 background modes** | None declared (the unused `fetch` mode was removed). |
-| **No working-key dead end** | New users land on Today; reaching for the coach without Pro or a key opens the Pro sheet (own key under "Advanced"). Saved workouts run as written without AI. |
+| **No dead end without the AI** | New users land on Today; reaching for the coach without Pro opens the Pro sheet. Saved workouts run as written without AI. |
 | **Design** | iOS 26 minimum, Liquid Glass throughout: native tab bar, glass toolbars and sheets, native search (`App/Navigation.swift`). |
 | **Store build contents** | GitHub backup compiled into Debug only (`GITHUB_BACKUP`). The Apple Watch app is held for 1.1 (not embedded; `WATCH_APP` flag). |
 
@@ -77,9 +77,8 @@ tinted variants. Save it as `AppIcon.icon` next to `Assets.xcassets` and set
 - **COACH Pro**: the subscription product and a sandbox tester for the
   reviewer (docs/subscriptions.md).
 - **Review notes**: a demo Google account with a few logged sessions and
-  COACH Pro active (sandbox tester), so the reviewer can use the AI coach
-  without a key; note that without Pro the coach offers Pro or the
-  user's own Gemini key (Settings → AI Coach → Advanced).
+  COACH Pro active (sandbox tester), so the reviewer can use the AI coach;
+  note that without Pro the coach offers Pro, and everything else is free.
 - Screenshots (6.9" and 6.5" iPhone), description, keywords, support
   URL, privacy policy URL, age rating.
 - Export compliance is answered in the app already
@@ -93,5 +92,7 @@ console) for your debug builds first, or they'll be refused.
 
 ### Before launch
 - **COACH Pro** setup (server keys, RevenueCat, App Store product):
-  docs/subscriptions.md. It also moves Firebase to the pay-as-you-go plan,
+  docs/subscriptions.md. Needed before you submit: Pro is the only way a
+  new user gets the AI coach, and a paywall that says “Coming soon”
+  risks a rejection (guideline 2.1). It also moves Firebase to the pay-as-you-go plan,
   which lifts the free plan's 50,000 reads/day cap.

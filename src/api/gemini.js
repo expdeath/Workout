@@ -33,29 +33,34 @@ function requireAIConsent() {
   if (!hasAIConsent()) throw new AIConsentError();
 }
 
+const NEEDS_PRO = 'The AI coach needs COACH Pro — see Settings → COACH Pro.';
+
+/** An Error another model won't change: the callers' model fallback stops at it. */
+const finalError = (message) => Object.assign(new Error(message), { final: true });
+
 /**
  * One Gemini request. COACH Pro → the COACH server (functions/index.js),
  * which adds the owner's key; otherwise straight to Google with the
- * account's own key (already in init.headers). The server's own refusals
- * (not Pro, consent off, today's limit) come back as a final Error, so the
- * callers' model fallback doesn't retry them.
+ * account's saved key (already in init.headers). A refused key and the
+ * server's own refusals (not Pro, consent off, today's limit) come back as
+ * a final Error, so the callers' model fallback doesn't retry them.
  */
 async function geminiFetch(model, init) {
-  if (!cloudProActive()) {
-    return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, init);
-  }
-  const r = await fetch(`${FUNCTIONS_BASE}/coach`, {
-    method: 'POST',
-    signal: init.signal,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await cloudIdToken()}` },
-    body: JSON.stringify({ model, body: JSON.parse(init.body) }),
-  });
-  if ([401, 402, 403].includes(r.status)) {
-    const msg = (await r.json().catch(() => ({})))?.error?.message;
-    const e = new Error(msg || 'COACH Pro couldn’t answer — try again.');
-    e.final = true;
-    throw e;
-  }
+  const pro = cloudProActive();
+  const r = pro
+    ? await fetch(`${FUNCTIONS_BASE}/coach`, {
+        method: 'POST',
+        signal: init.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await cloudIdToken()}` },
+        body: JSON.stringify({ model, body: JSON.parse(init.body) }),
+      })
+    : await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, init);
+  if (![400, 401, 402, 403].includes(r.status)) return r;
+  const msg = (await r.clone().json().catch(() => ({})))?.error?.message;
+  // Google refused the key itself (invalid, expired, leaked). The app has no
+  // form to change it, so don't pass on "use a valid API key" — docs/accounts.md
+  if (/api key/i.test(msg)) throw finalError('The AI coach can’t answer: Google Gemini turned it down. Let us know in Settings → Send feedback.');
+  if (pro && r.status !== 400) throw finalError(msg || 'COACH Pro couldn’t answer — try again.');
   return r;
 }
 
@@ -406,9 +411,7 @@ const supportsThinkingLevel = (model) => /^gemini-3\.[5-9]-flash$/.test(model);
 async function callGemini(checkin, history, model = MODELS[0], healthLog = []) {
   requireAIConsent();
   const apiKey = getApiKey();
-  if (!apiKey && !cloudProActive()) {
-    throw new Error('No Gemini API key set. Go to Settings to add one.');
-  }
+  if (!apiKey && !cloudProActive()) throw new Error(NEEDS_PRO);
 
   const userMsg = buildUserMessage(checkin, history, healthLog);
 
@@ -456,6 +459,7 @@ async function callGemini(checkin, history, model = MODELS[0], healthLog = []) {
     console.log('[COACH] Got response:', response.status);
   } catch (fetchErr) {
     logEvent('ai_error', { model, kind: fetchErr.name, message: fetchErr.message });
+    if (fetchErr.final) throw fetchErr; // a refusal, not a network problem
     // AbortSignal.timeout rejects with TimeoutError (AbortError kept for older engines)
     if (fetchErr.name === 'TimeoutError' || fetchErr.name === 'AbortError') {
       throw new Error('Request timed out after 60 seconds. The AI might be overloaded — try again.');
@@ -477,12 +481,10 @@ async function callGemini(checkin, history, model = MODELS[0], healthLog = []) {
     }
     const msg = errData?.error?.message || '';
 
-    // Detect permanent quota block (limit: 0 = key is blocked or free tier exhausted)
+    // Permanent quota block (limit: 0 = the key is blocked, e.g. an old
+    // standard key since June 2026): a new key fixes it — docs/accounts.md
     if (msg.includes('limit: 0')) {
-      throw new Error(
-        'Your API key has no quota (limit: 0). This usually means your key is an old standard key that Google has blocked since June 2026. ' +
-        'Go to aistudio.google.com → API Keys → Create a NEW API key (it will be an auth key automatically). Then paste it in Settings.'
-      );
+      throw new Error('The AI coach can’t answer: Google Gemini gives it no quota (limit: 0). Let us know in Settings → Send feedback.');
     }
 
     // Temporary rate limit — extract retry delay
@@ -564,7 +566,7 @@ function sleep(ms) {
 async function callGeminiText(userMsg, maxTokens, eventType) {
   requireAIConsent();
   const apiKey = getApiKey();
-  if (!apiKey && !cloudProActive()) throw new Error('The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach.');
+  if (!apiKey && !cloudProActive()) throw new Error(NEEDS_PRO);
 
   let lastErr;
   for (const model of MODELS.slice(0, 2)) {
@@ -636,7 +638,7 @@ function sessionDetail(s) {
 export async function askCoach(messages, { history = [], todayPlan = null, healthLog = [], focusSession = null } = {}) {
   requireAIConsent();
   const apiKey = getApiKey();
-  if (!apiKey && !cloudProActive()) throw new Error('The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach.');
+  if (!apiKey && !cloudProActive()) throw new Error(NEEDS_PRO);
 
   const recent = forCoach(history)
     .slice(-3)
@@ -742,7 +744,7 @@ const INTENSIFY_SCHEMA = {
 export async function intensifyWorkout(today, history, healthLog = []) {
   requireAIConsent();
   const apiKey = getApiKey();
-  if (!apiKey && !cloudProActive()) throw new Error('The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach.');
+  if (!apiKey && !cloudProActive()) throw new Error(NEEDS_PRO);
 
   const p = today.plan || {};
   const checkin = today.checkin || {};
@@ -1053,7 +1055,7 @@ const WORKOUTS_SCHEMA = {
 export async function buildWorkouts({ text = '', image = null, source = 'me', history = [] }) {
   requireAIConsent();
   const apiKey = getApiKey();
-  if (!apiKey && !cloudProActive()) throw new Error('Building workouts uses the AI coach — get COACH Pro or add your own Gemini key in Settings → AI Coach.');
+  if (!apiKey && !cloudProActive()) throw new Error('Building workouts uses the AI coach, which needs COACH Pro — see Settings → COACH Pro.');
   const settings = getAISettings();
   const known = [...new Set(history.flatMap((s) => (s.plan?.exercises || []).map((e) => e?.name?.trim()).filter(Boolean)))].slice(0, 80);
 

@@ -15,7 +15,7 @@ twin of this page is docs/app-store.md.
 | **AI consent** | Asked before anything goes to Gemini; Settings → AI Coach switches it off. |
 | **Crash reports** | Crashlytics, anonymous, Settings → Privacy switch; release builds upload the R8 mapping. |
 | **App Check** | Play Integrity in release, debug provider in debug. Not enforced yet (step 7). |
-| **No working-key dead end** | New users land on Today; reaching for the coach offers Pro or the user's own key. |
+| **No dead end without the AI** | New users land on Today; reaching for the coach offers Pro. |
 | **Icon** | Adaptive icon with a monochrome layer (themed icons). |
 | **Store build contents** | GitHub backup is debug-only (`BuildConfig.GITHUB_BACKUP`); Wear OS app held for 1.1 (`BuildConfig.WATCH_APP`). |
 
@@ -41,8 +41,9 @@ twin of this page is docs/app-store.md.
      consent; encrypted in transit; deletion available (URL above).
    - Privacy policy URL, account-deletion URL, content rating, target
      audience (not children), ads: none.
-5. **COACH Pro on Play**: create the subscription (same `pro` entitlement in
-   RevenueCat), put RevenueCat's Google public key into
+5. **COACH Pro on Play** (needed before launch: Pro is the only way a new
+   user gets the AI coach): create the subscription (same `pro`
+   entitlement in RevenueCat), put RevenueCat's Google public key into
    `Subscriptions.googleAPIKey` (`android/.../account/Subscriptions.kt`).
 6. **Listing**: 512px icon, 1024×500 feature graphic, phone screenshots,
    short + full description.

@@ -195,7 +195,7 @@ export async function startSession(user) {
 
   watch(doc(db, acctPath()), (s) => { mirror.account = s.exists() ? s.data() : null; }, 'account');
   watch(doc(db, 'entitlements', current.accountId), (s) => { mirror.pro = s.exists() ? s.data() : null; }, 'pro');
-  // the shared key is for invited accounts; self-serve ones bring their own
+  // the shared key is for invited accounts only
   if (!current.selfServe) watch(doc(db, 'config/shared'), (s) => { mirror.shared = s.exists() ? s.data() : {}; }, 'shared');
   watch(col('sessions'), (ch) => {
     const v = decodeValue(ch.doc.data());

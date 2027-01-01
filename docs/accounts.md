@@ -41,5 +41,8 @@ or add `token` to their account's `github` map in the console.
 - **Revoking someone**: delete their `allowlist` document. Their data
   stays in `accounts/<id>`.
 - **The Gemini key** is one shared key in `config/shared` (`geminiKey`),
-  readable by every allow-listed user. Change it in the web app's
-  Settings → AI Coach while signed in as the owner.
+  readable by the accounts you invited. The apps have no form for it any
+  more: change it in the Firebase console → Firestore → `config` →
+  `shared`. If the coach says Google Gemini “turned it down” or “gives it
+  no quota”, the key is blocked or no longer valid: make a new one at
+  aistudio.google.com/apikey and paste it there.
