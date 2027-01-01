@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2048 2048" role="img" aria-label="COACH logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0472e"/><stop offset="1" stop-color="#c21f12"/></linearGradient>
+    <radialGradient id="sheen" gradientUnits="userSpaceOnUse" cx="620" cy="160" r="1400"><stop offset="0" stop-color="#fff" stop-opacity=".09"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".32" stop-color="#eff0f3"/><stop offset=".8" stop-color="#717782"/><stop offset="1" stop-color="#989da7"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b8f9a"/><stop offset=".4" stop-color="#373940"/><stop offset="1" stop-color="#1a1b1f"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#32343b"/><stop offset=".14" stop-color="#23252a"/><stop offset="1" stop-color="#08090b"/></linearGradient>
+    <linearGradient id="eye" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff4dc"/><stop offset="1" stop-color="#ffcb6a"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ffc870" stop-opacity=".48"/><stop offset=".25" stop-color="#ffc870" stop-opacity=".34"/><stop offset=".5" stop-color="#ffc870" stop-opacity=".18"/><stop offset=".72" stop-color="#ffc870" stop-opacity=".085"/><stop offset=".9" stop-color="#ffc870" stop-opacity=".025"/><stop offset="1" stop-color="#ffc870" stop-opacity="0"/></radialGradient>
+    <filter id="barShadow" filterUnits="userSpaceOnUse" x="-200" y="700" width="2448" height="700"><feDropShadow dx="0" dy="24" stdDeviation="32" flood-color="#5a0a00" flood-opacity=".55"/></filter>
+    <filter id="plateShadow" filterUnits="userSpaceOnUse" x="-100" y="400" width="2248" height="1300"><feDropShadow dx="0" dy="26" stdDeviation="34" flood-color="#4a0a00" flood-opacity=".6"/></filter>
+    <filter id="headShadow" filterUnits="userSpaceOnUse" x="300" y="300" width="1448" height="1500"><feDropShadow dx="0" dy="28" stdDeviation="38" flood-color="#4a0a00" flood-opacity=".65"/></filter>
+    <clipPath id="visor"><rect x="680" y="704" width="688" height="640" rx="184"/></clipPath>
+  </defs>
+  <rect width="2048" height="2048" fill="url(#bg)"/>
+  <rect width="2048" height="2048" fill="url(#sheen)"/>
+  <g filter="url(#barShadow)"><rect x="-100" y="924" width="2248" height="200" fill="url(#bar)"/></g>
+  <g filter="url(#plateShadow)"><rect x="88" y="774" width="232" height="500" rx="74" fill="url(#rim)"/></g>
+  <rect x="98" y="784" width="212" height="480" rx="64" fill="url(#body)"/>
+  <g filter="url(#plateShadow)"><rect x="1728" y="774" width="232" height="500" rx="74" fill="url(#rim)"/></g>
+  <rect x="1738" y="784" width="212" height="480" rx="64" fill="url(#body)"/>
+  <g filter="url(#plateShadow)"><rect x="332" y="604" width="232" height="840" rx="74" fill="url(#rim)"/></g>
+  <rect x="342" y="614" width="212" height="820" rx="64" fill="url(#body)"/>
+  <g filter="url(#plateShadow)"><rect x="1484" y="604" width="232" height="840" rx="74" fill="url(#rim)"/></g>
+  <rect x="1494" y="614" width="212" height="820" rx="64" fill="url(#body)"/>
+  <g filter="url(#headShadow)"><rect x="588" y="524" width="872" height="1000" rx="280" fill="url(#rim)"/></g>
+  <rect x="600" y="536" width="848" height="976" rx="268" fill="url(#body)"/>
+  <g clip-path="url(#visor)">
+    <rect x="680" y="704" width="688" height="640" fill="#050608"/>
+    <circle cx="848" cy="1024" r="300" fill="url(#glow)"/>
+    <circle cx="1200" cy="1024" r="300" fill="url(#glow)"/>
+  </g>
+  <rect x="784" y="860" width="128" height="328" rx="64" fill="url(#eye)"/>
+  <rect x="1136" y="860" width="128" height="328" rx="64" fill="url(#eye)"/>
+</svg>
