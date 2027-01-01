@@ -56,7 +56,7 @@ enum class Screen {
 }
 
 /** App-wide sheets opened from the tab header. */
-/** App-wide sheets. Pro: the offer + own-key form, when AI is reached for without either. */
+/** App-wide sheets. Pro: the offer, when the AI coach is reached for without having it. */
 enum class AppSheet { Notifications, Profile, Search, Pro }
 
 data class SyncInfo(val state: String, val at: Long? = null, val sessions: Int? = null, val message: String? = null)
@@ -246,8 +246,7 @@ class AppState(private val debugStart: Screen? = null) {
         }
         scope.launch { maybeWeeklyReview() }
         scope.launch { maybeMonthlyReport() }
-        // asked once per account before anything goes to Gemini; then, with
-        // no API key yet, Settings first
+        // asked once per account before anything goes to Gemini;
         // no AI set up yet is fine: Today works, and reaching for the coach offers Pro
         screen = if (!AIConsent.answered) Screen.AIConsent else Screen.Home
         if (debugStart != null) {
@@ -429,14 +428,14 @@ class AppState(private val debugStart: Screen? = null) {
 
     // ── AI plan generation ───────────────────────────────────────────
 
-    /** The coach chat — or, without Pro or a key, the offer. */
+    /** The coach chat — or, without the AI coach, the Pro offer. */
     fun openCoach() {
         if (Cloud.aiReady) chatOpen = true else sheet = AppSheet.Pro
     }
 
     fun generateWorkout(checkin: Checkin) = scope.launch {
         // a saved workout runs as written without the coach; anything else
-        // needs it, so offer Pro (or a key) instead of failing
+        // needs it, so offer Pro instead of failing
         if (!Cloud.aiReady && Workouts.get(checkin.templateId) == null) {
             sheet = AppSheet.Pro
             return@launch
@@ -486,7 +485,7 @@ class AppState(private val debugStart: Screen? = null) {
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             LocalStore.logEvent("generation_failed", mapOf("message" to JSONValue.Str(e.message ?: "")))
-            error = e.message?.takeIf { it.isNotEmpty() } ?: "Couldn't build today's session. Check your connection (or your Gemini key in Settings → AI Coach), then try again."
+            error = e.message?.takeIf { it.isNotEmpty() } ?: "Couldn't build today's session. Check your connection, then try again."
             screen = Screen.CheckIn
         }
     }

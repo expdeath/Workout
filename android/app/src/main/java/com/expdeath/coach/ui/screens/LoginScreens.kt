@@ -150,7 +150,7 @@ fun AIConsentScreen(app: AppState) {
                     }
                 }
             }
-            T("With your own Gemini key it goes straight from your phone to Google, under Google's Gemini API terms — on free keys Google may use it to improve its products. With COACH Pro it goes through COACH's server, which passes it on without keeping it, to COACH's paid Gemini account — which Google doesn't use to improve its products. Nothing is sent until you allow it, and you can turn it off any time in Settings → AI Coach.",
+            T("With COACH Pro it goes through COACH's server, which passes it on without keeping it, to COACH's paid Gemini account — which Google doesn't use to improve its products. Without Pro it goes straight from your phone to Google, under Google's Gemini API terms — on its free tier Google may use it to improve its products. Nothing is sent until you allow it, and you can turn it off any time in Settings → AI Coach.",
                 Theme.meta(12.5f), Theme.muted)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 TextButtonC("Gemini API terms", style = Theme.meta(12.5f)) { openUrl(ctx, "https://ai.google.dev/gemini-api/terms") }

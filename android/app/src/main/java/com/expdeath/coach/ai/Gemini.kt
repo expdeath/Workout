@@ -49,7 +49,7 @@ object Gemini {
     // ── Errors ───────────────────────────────────────────────────────
 
     sealed class GeminiError(message: String) : Exception(message) {
-        class NoApiKey : GeminiError("The AI coach needs COACH Pro or your own Gemini key — Settings → AI Coach.")
+        class NoApiKey : GeminiError("The AI coach needs COACH Pro — see Settings → COACH Pro.")
         class NoConsent : GeminiError("The AI coach is off — turn it on in Settings → AI Coach. Your data only goes to Google Gemini with your OK.")
         class Server(m: String) : GeminiError(m)
         class RateLimited(val retryDelay: Int) : GeminiError("Rate limit hit twice. Wait a minute and try again.")
@@ -384,6 +384,10 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
         val obj = JSONValue.parse(r.text)?.obj
         val errMsg = obj?.get("error")?.obj?.get("message")?.string
 
+        // Google refused the key itself (invalid, expired, leaked). The app has
+        // no form to change it, so don't pass on "use a valid API key" — docs/accounts.md
+        if (r.status in listOf(400, 401, 403) && errMsg?.contains("API key", ignoreCase = true) == true)
+            throw GeminiError.Server("The AI coach can’t answer: Google Gemini turned it down. Let us know in Settings → Send feedback.")
         // the COACH server's own refusals (not Pro, consent off, today's
         // limit) — final: another model won't change the answer
         if (pro && r.status in listOf(401, 402, 403)) throw GeminiError.Server(errMsg ?: "COACH Pro couldn't answer — try again.")
@@ -391,8 +395,10 @@ Supersets: when time is tight or two accessories pair well (non-competing muscle
         if (r.status == 429) {
             var retryDelay = 45
             if (errMsg != null) {
+                // the key is blocked, e.g. an old standard key since June 2026:
+                // a new key fixes it — docs/accounts.md
                 if (errMsg.contains("limit: 0")) {
-                    throw GeminiError.Message("Your API key has no quota (limit: 0). This usually means your key is an old standard key that Google has blocked since June 2026. Go to aistudio.google.com → API Keys → Create a NEW API key (it will be an auth key automatically). Then paste it in Settings.")
+                    throw GeminiError.Message("The AI coach can’t answer: Google Gemini gives it no quota (limit: 0). Let us know in Settings → Send feedback.")
                 }
                 Stats.firstMatch("""retry in ([\d.]+)s""", errMsg)?.getOrNull(1)?.let { parseDouble(it) }?.let { retryDelay = ceil(it).toInt() }
             }
@@ -767,7 +773,7 @@ Keep "why" under 10 words. Anchor any suggestedWeight on the logged history — 
                 throw error
             }
         }
-        throw GeminiError.Message("Couldn't build today's session. Check Settings for your API key, then try again.")
+        throw GeminiError.Message("Couldn't build today's session — try again.")
     }
 
     // ── Saved workouts: built from a trainer's program, a photo of one, or a description ──
@@ -809,7 +815,7 @@ Keep "why" under 10 words. Anchor any suggestedWeight on the logged history — 
      *  photo of it) or a description — into saved-workout drafts to review
      *  (buildWorkouts in gemini.js). Nothing is saved here. */
     suspend fun buildWorkouts(text: String, imageJPEG: ByteArray?, source: String, history: List<Session>): BuiltWorkouts {
-        if (!Cloud.aiReady) throw GeminiError.Message("Building workouts uses the AI coach — get COACH Pro or add your own Gemini key in Settings → AI Coach.")
+        if (!Cloud.aiReady) throw GeminiError.Message("Building workouts uses the AI coach, which needs COACH Pro — see Settings → COACH Pro.")
         val settings = LocalStore.backup.aiSettings
         val known = LinkedHashSet<String>()
         for (s in history) for (e in s.plan.exercises) { val n = e.name.trim(); if (n.isNotEmpty()) known.add(n) }

@@ -9,8 +9,8 @@ import com.expdeath.coach.sync.Cloud
 /** Accounts: Google sign-in + the Firestore allowlist (port of
  *  src/utils/account.js / Account.swift). Anyone can sign in: a Google
  *  account's first sign-in creates its own allowlist entry and empty
- *  account (selfServe; it brings its own Gemini key). Entries the owner adds
- *  are "invited" and share the owner's key. The same Google account opens
+ *  account (selfServe; the AI coach comes with COACH Pro). Entries the owner
+ *  adds are "invited" and share the owner's Gemini key. The same Google account opens
  *  the same account on any device — web, iPhone or Android; blocked: true
  *  turns one off. */
 object Account {

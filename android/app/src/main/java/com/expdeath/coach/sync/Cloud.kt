@@ -69,7 +69,7 @@ object Cloud {
         val name: String,
         val admin: Boolean,
         val email: String,
-        /** Signed itself up (not added by the owner): uses its own Gemini key. */
+        /** Signed itself up (not added by the owner): doesn't share the owner's Gemini key. */
         val selfServe: Boolean = false,
     )
 
@@ -128,7 +128,13 @@ object Cloud {
         }
     }
 
-    /** Invited accounts share the owner's key; self-serve ones bring their own. */
+    /** The "your own Gemini key" form, hidden from everyone since 2027-01-01 —
+     *  the owner too, who changes the shared key in the Firebase console
+     *  (docs/accounts.md). true brings it back in Settings and the Pro sheet. */
+    private const val OWN_KEY_FORM = false
+
+    /** Invited accounts share the owner's key. A self-serve account that saved
+     *  a key of its own before the form was hidden keeps using it. */
     val geminiKey: String
         get() = (if (account?.selfServe == true) accountDoc else shared)["geminiKey"]?.string ?: ""
 
@@ -147,7 +153,7 @@ object Cloud {
     val proStore: String get() = pro["store"]?.string ?: ""
     val proExpires: Double? get() = pro["expiresAt"]?.number
 
-    /** Can the AI coach run? A key (own or shared), or COACH Pro. */
+    /** Can the AI coach run? A saved key (shared or own), or COACH Pro. */
     val aiReady: Boolean get() = geminiKey.isNotEmpty() || proActive
 
     /** Tests: a stand-in ID token (no Firebase behind it). */
@@ -172,8 +178,9 @@ object Cloud {
         onChange?.invoke("pro")
     }
 
-    /** The owner (shared key) or a self-serve account (its own) can change it. */
-    val canSetGeminiKey: Boolean get() = account?.admin == true || account?.selfServe == true
+    /** Is this account offered the key form? The owner (shared key) and
+     *  self-serve accounts (their own), while it isn't hidden. */
+    val canSetGeminiKey: Boolean get() = OWN_KEY_FORM && (account?.admin == true || account?.selfServe == true)
 
     val github: Map<String, JSONValue> get() = accountDoc["github"]?.obj ?: emptyMap()
 
@@ -348,7 +355,7 @@ object Cloud {
             val pending = PendingCount(if (info.selfServe) 6 else 7) { if (done.isActive) done.resume(Unit) }
             watchDoc(path(), "account", pending) { accountDoc = it }
             watchDoc("entitlements/$accountId", "pro", pending) { pro = it }
-            // the shared key is for invited accounts; self-serve ones bring their own
+            // the shared key is for invited accounts only
             if (!info.selfServe) watchDoc("config/shared", "shared", pending) { shared = it }
             watchCollection(path("sessions"), "sessions", pending) { LocalStore.applyRemoteSessions(it) }
             watchCollection(path("health"), "health", pending) { LocalStore.applyRemoteHealth(it) }

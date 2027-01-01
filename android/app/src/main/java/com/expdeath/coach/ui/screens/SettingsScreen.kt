@@ -150,7 +150,7 @@ fun SettingsScreen(app: AppState) {
     val coachStatus = when {
         !AIConsent.allowed -> "Off — nothing is sent to Google Gemini"
         Cloud.proActive -> "Ready · COACH Pro"
-        Cloud.geminiKey.isEmpty() -> if (Cloud.canSetGeminiKey) "Not set up — COACH Pro or your own key" else "No key yet — ask whoever invited you"
+        Cloud.geminiKey.isEmpty() -> "Not set up — needs COACH Pro"
         else -> if (settings.profile.isEmpty()) "Ready · add your profile" else "Ready · profile set"
     }
     val watchStatus = when {
@@ -327,13 +327,13 @@ private fun ColumnScope.CoachSection(openPro: () -> Unit) {
         if (whatShared) for ((_, title, sub) in aiShared) T("$title — $sub", Theme.meta(12.5f), Theme.muted)
     }
     if (Cloud.proActive) {
-        IconLabel("crown.fill", "COACH Pro — no key needed", Theme.green, Theme.meta(13f))
+        IconLabel("crown.fill", "Included in COACH Pro", Theme.green, Theme.meta(13f))
     }
     if (!Cloud.proActive && !Cloud.aiReady) {
         VGap(4.dp)
-        BigButton("Get COACH Pro — no key needed") { openPro() }
+        BigButton("Get COACH Pro") { openPro() }
     }
-    // bring your own key: free, but not what most people want first
+    // hidden: OWN_KEY_FORM in Cloud.kt
     if (Cloud.canSetGeminiKey && !Cloud.proActive) Disclosure("Advanced — your own Gemini key") { OwnKeyForm() }
     QLabel("About you")
     CoachTextField(ai.profile, { ai = ai.copy(profile = it.take(1500)) }, "e.g. Desk job, lower back gets tight", singleLine = false, minLines = 3)
@@ -625,7 +625,7 @@ private fun ColumnScope.DeleteSection(app: AppState, close: () -> Unit) {
     for (line in listOf(
         "every logged session, set and personal record",
         "Health Connect / watch data, check-ins, coach chats and reports",
-        if (GitHubSync.enabled) "saved workouts, settings, your Gemini key and GitHub token" else "saved workouts, settings and your Gemini key",
+        if (GitHubSync.enabled) "saved workouts, settings and your GitHub token" else "saved workouts and settings",
         "your sign-in — signing in again starts a brand-new, empty account",
     )) T("• $line", Theme.meta(13f), Theme.muted)
     T((if (GitHubSync.enabled) "Your GitHub backup repository is yours and isn't touched — delete it on github.com if you want it gone too. " else "") + "You'll sign in once more to confirm it's you.", Theme.meta(12.5f), Theme.dim)
@@ -644,7 +644,7 @@ private fun ColumnScope.DeleteSection(app: AppState, close: () -> Unit) {
 }
 
 private val proFeatures = listOf(
-    "The AI coach with no API key to set up",
+    "The AI coach, with nothing to set up",
     "Session plans, check-ins, coach chat, reviews and “Build with coach”",
     "Up to 60 coach requests a day",
     "Everything else in COACH stays free",
@@ -671,7 +671,7 @@ private fun ColumnScope.ProSection() {
             if (Cloud.proStore.isNotEmpty()) CapsText(when (Cloud.proStore) { "play_store" -> "via Google Play"; "app_store" -> "via App Store"; else -> "via the website" }, Theme.muted, 11f)
         }
         val exp = Cloud.proExpires?.let { DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(it.toLong())) }
-        T("The AI coach runs on COACH's server — no key needed." + (exp?.let { " ${if (Cloud.proWillRenew) "Renews" else "Ends"} $it." } ?: ""), Theme.body(14.5f))
+        T("The AI coach runs on COACH's server." + (exp?.let { " ${if (Cloud.proWillRenew) "Renews" else "Ends"} $it." } ?: ""), Theme.body(14.5f))
         T("Up to 60 coach requests a day.", Theme.meta(12.5f), Theme.muted)
         when (Cloud.proStore) {
             "play_store" -> OutlineButton("Manage or cancel") { CoachApplication.activity?.let { Subscriptions.manage(it) } }
@@ -699,7 +699,7 @@ private fun ColumnScope.ProSection() {
     }
     val o = offer
     when {
-        !Subscriptions.enabled -> T("Coming soon — you can keep using your own key meanwhile.", Theme.body(14f), Theme.amberText)
+        !Subscriptions.enabled -> T("Coming soon.", Theme.body(14f), Theme.amberText)
         o != null -> {
             BigButton(if (busy) "Opening Google Play…" else o.trial?.let { "Start $it free trial" } ?: "Subscribe for ${o.price}/month", enabled = !busy) {
                 val act = CoachApplication.activity ?: return@BigButton
@@ -745,9 +745,10 @@ private fun ColumnScope.Disclosure(title: String, content: @Composable ColumnSco
     AnimatedVisibility(open) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } }
 }
 
-/** The bring-your-own-key form (free; Settings → AI Coach → Advanced, and
- *  the bottom of ProSheet). Self-serve accounts set their own key; the
- *  admin sets the one invited accounts share. */
+/** The bring-your-own-key form (Settings → AI Coach → Advanced, and the
+ *  bottom of ProSheet) — hidden for now: OWN_KEY_FORM in Cloud.kt.
+ *  Self-serve accounts set their own key; the admin sets the one invited
+ *  accounts share. */
 @Composable
 private fun ColumnScope.OwnKeyForm() {
     val selfServe = Account.current()?.selfServe == true
@@ -763,9 +764,8 @@ private fun ColumnScope.OwnKeyForm() {
     }
 }
 
-/** Shown when someone without COACH Pro or a key of their own reaches for
- *  the AI coach (generating a session, the chat, "Build with coach"): the
- *  Pro offer, and underneath it the free alternative — your own key. */
+/** Shown when someone without the AI coach reaches for it (generating a
+ *  session, the chat, "Build with coach"): the Pro offer. */
 @Composable
 fun ProSheet(onDismiss: () -> Unit) {
     CoachSheet(onDismiss, full = true) {

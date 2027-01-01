@@ -196,7 +196,7 @@ object Workouts {
         return "Full Body"
     }
 
-    /** Without the AI (no key, offline, coach failed): exactly as written. */
+    /** Without the AI (no AI coach, offline, coach failed): exactly as written. */
     fun templateToPlan(w: SavedWorkout, history: List<Session>): Plan {
         val ex = w.exercises.map { planExercise(it, history) }
         return Plan(

@@ -116,7 +116,7 @@ fun setShort(s: SetLog): String =
 /** Same wording as the web chats. */
 fun chatError(e: Exception): String {
     val m = e.message ?: ""
-    return if (Regex("status|empty", RegexOption.IGNORE_CASE).containsMatchIn(m)) "The coach didn’t answer — check your API key in Settings, then try again."
+    return if (Regex("status|empty", RegexOption.IGNORE_CASE).containsMatchIn(m)) "The coach didn’t answer — try again."
     else m.ifEmpty { "The coach is unreachable — try again." }
 }
 

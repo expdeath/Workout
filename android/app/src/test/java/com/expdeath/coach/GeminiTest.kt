@@ -87,6 +87,7 @@ class CoachNetworkTest {
 
     @After fun tearDown() {
         Http.stub = null
+        Cloud.stop()
         Cloud.debugIdToken = null
         Cloud.debugSetPro(emptyMap())
     }
@@ -124,6 +125,31 @@ class CoachNetworkTest {
         assertFalse(Cloud.aiReady)
         try { Gemini.generateWorkoutPlan(Checkin(), emptyList()); fail() } catch (_: Exception) {}
         assertTrue(requested.isEmpty())
+    }
+
+    @Test fun nobodyIsOfferedTheKeyForm() {
+        for (admin in listOf(true, false)) {
+            Cloud.debugActivate(Cloud.AccountInfo("t", "T", admin, "t@example.invalid", selfServe = !admin), "")
+            assertFalse(Cloud.canSetGeminiKey)
+        }
+    }
+
+    @Test fun keySavedBeforeTheFormWasHiddenStillWorks() = runBlocking {
+        stub { reply(plan) }
+        Cloud.debugActivate(Cloud.AccountInfo("t", "T", false, "t@example.invalid", selfServe = true), "the owner's")
+        assertFalse("the owner's key isn't for self-serve accounts", Cloud.aiReady)
+        Cloud.setOwnGeminiKey("saved-earlier")
+        assertEquals("Stub push", Gemini.generateWorkoutPlan(Checkin(), emptyList()).title)
+        assertEquals("saved-earlier", headers[0]["X-goog-api-key"])
+    }
+
+    /** Google answers "API key not valid. Please pass a valid API key." — useless where nobody can change it. */
+    @Test fun refusedKeyGivesOnePlainAnswer() = runBlocking {
+        stub { HttpResponse(400, """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key."}}""".toByteArray()) }
+        try { Gemini.generateWorkoutPlan(Checkin(), emptyList()); fail("should refuse") } catch (e: Exception) {
+            assertEquals("The AI coach can’t answer: Google Gemini turned it down. Let us know in Settings → Send feedback.", e.message)
+        }
+        assertEquals("not retried on the other models", 1, requested.size)
     }
 
     @Test fun proSendsEveryRequestThroughTheServer() = runBlocking {
