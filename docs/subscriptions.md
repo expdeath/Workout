@@ -1,7 +1,8 @@
 # COACH Pro — setup
 
-COACH Pro ($4.99/month, 7-day free trial) runs the AI coach on COACH's
-server with your Gemini key. Everything else stays free.
+COACH Pro ($9.99 a month or $59.99 a year, 7-day free trial) runs the AI
+coach on COACH's server with your Gemini key. Everything else stays free.
+Every country has its own price: [pro-prices.md](pro-prices.md).
 
 Since 2027-01-01 no app offers the “your own Gemini key” option, so Pro is
 the only way a new account gets the AI coach. Invited accounts still share
@@ -32,7 +33,11 @@ App/website ── AI request + sign-in token ──▶ functions: coach ── 
 - **Purchases**: RevenueCat, customer ID = the COACH account ID, one
   entitlement `pro` for both stores. iOS: `Account/Subscriptions.swift`,
   `Screens/ProView.swift`. Web: `src/screens/Pro.jsx`
-  (`@revenuecat/purchases-js`, loaded only at checkout).
+  (`@revenuecat/purchases-js`, loaded only when the offer shows).
+- **Prices**: the offer has a yearly plan, picked at first, and a monthly
+  one. Once Pro is on sale it shows the store's own prices; until then the
+  planned ones from `src/pricing/pro-prices.json`, which the website and
+  both apps share.
 - **Switched off** until the keys below are filled in: the website and the
   apps show “Coming soon”, and new accounts have no AI coach.
 
@@ -53,17 +58,28 @@ the privacy policy promises this). Keep it out of the apps.
 2. **App Store** (needs the Apple Developer Program): in App Store Connect
    sign the Paid Apps agreement, add banking and tax, and join the App
    Store Small Business Program (15% commission instead of 30%). Create a
-   subscription group “COACH Pro” with product `coach_pro_monthly`,
-   $4.99/month, introductory offer **1 week free**. Connect the app to
-   RevenueCat (bundle ID `com.expdeath.CoachApp`, In-App Purchase key).
-3. **Web Billing**: connect your Stripe account in RevenueCat → Web
-   Billing; create a product at $4.99/month with a 7-day trial.
-4. Entitlement **`pro`** → attach both products. Offering **`default`** →
-   a monthly package with both.
-5. Integrations → **Webhooks**: URL
+   subscription group “COACH Pro” with two products at the same level,
+   `coach_pro_yearly` and `coach_pro_monthly`, each with the introductory
+   offer **1 week free**. Enter the US price, let Apple fill in the other
+   countries, then correct the ones in [pro-prices.md](pro-prices.md).
+   Connect the app to RevenueCat (bundle ID `com.expdeath.CoachApp`,
+   In-App Purchase key).
+3. **Google Play**: [play-store.md](play-store.md), step 5.
+4. **Web Billing**: connect your Stripe account in RevenueCat → Web
+   Billing; create a yearly and a monthly product with a 7-day trial and a
+   price in every currency on the list. RevenueCat picks the currency from
+   the customer's country.
+   A product has one price per currency, so the lower US-dollar price
+   needs two more products, in an offering of their own, `lower`. Show it
+   with a Targeting rule: *Last seen app* is the website and *Last seen
+   country* is one of those the list gives that price on the website.
+5. Entitlement **`pro`** → attach every product. Offering **`default`** →
+   the *Annual* and *Monthly* packages, each with its product from every
+   store; `lower` the same, with the two lower-priced ones.
+6. Integrations → **Webhooks**: URL
    `https://europe-west2-heath-9a322.cloudfunctions.net/revenuecat`,
    Authorization header `Bearer <a long random string you make up>`.
-6. Copy the keys: the **secret** API key (`sk_…`), the **Apple** public key
+7. Copy the keys: the **secret** API key (`sk_…`), the **Apple** public key
    (`appl_…`) and the **Web Billing** public key (`rcb_…`).
 
 ### 4. Put the keys in place
@@ -89,6 +105,17 @@ push the website and build the app as usual.
 Use Stripe test mode and App Store sandbox testers: buy, check that
 Settings shows “Pro · free trial”, plan a session, cancel,
 let it expire, restore on iPhone.
+
+## Keeping the prices right
+Apple doesn't change subscription prices by itself when exchange rates move,
+and Google Play only when you ask it to. Every few months:
+
+1. `npm run prices` compares every price with today's exchange rates and
+   names the ones that have moved too far.
+2. `npm run prices -- --write` updates those in the website, both apps and
+   the list.
+3. Change them in App Store Connect, Google Play and RevenueCat too. The
+   stores can keep the old price for people who already subscribe.
 
 ## Costs to expect
 - Gemini: a session plan is a few thousand tokens — roughly a cent or

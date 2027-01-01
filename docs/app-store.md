@@ -74,7 +74,7 @@ tinted variants. Save it as `AppIcon.icon` next to `Assets.xcassets` and set
   Interaction, Purchases — all *linked to the user*, *not used for
   tracking*, purpose *App Functionality*; plus Diagnostics → Crash Data,
   *not linked*, *not tracking*, App Functionality.
-- **COACH Pro**: the subscription product and a sandbox tester for the
+- **COACH Pro**: the two subscription products and a sandbox tester for the
   reviewer (docs/subscriptions.md).
 - **Review notes**: a demo Google account with a few logged sessions and
   COACH Pro active (sandbox tester), so the reviewer can use the AI coach;

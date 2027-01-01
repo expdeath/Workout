@@ -2518,6 +2518,85 @@ button.settings-row:hover {
   border-radius: var(--radius);
 }
 
+.pro-offer__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+/* side by side; under each other when a long price needs the whole width */
+.pro-plans {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 14px;
+}
+
+.pro-plan {
+  position: relative;
+  flex: 1 1 calc(50% - 5px);
+  min-width: max-content;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  border: 1.5px solid var(--border-dim);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.pro-plan--on {
+  border-color: var(--amber);
+  background: var(--amber-bg);
+}
+
+.pro-plan input {
+  appearance: none;
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 2px solid var(--dim);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.pro-plan input:checked {
+  border: 5px solid var(--amber);
+}
+
+.pro-plan input:focus {
+  outline: none;
+}
+
+.pro-plan:has(input:focus-visible) {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.pro-plan__name {
+  padding-right: 26px;
+}
+
+.pro-plan__price {
+  font-size: 28px;
+  text-transform: none; /* "139 kr", not "139 KR" */
+}
+
+.pro-plan--on .pro-plan__price {
+  color: var(--amber-text);
+}
+
+.pro-plan__per {
+  margin-bottom: 2px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
 .pro-offer__list {
   list-style: none;
   margin-top: 10px;
