@@ -62,8 +62,10 @@ struct ProSectionView: View {
                     }
                 }
                 ForEach(Self.features, id: \.self) { f in
-                    Label(f, systemImage: "checkmark.circle.fill").font(Theme.body(14)).foregroundStyle(Theme.textBody)
-                        .symbolRenderingMode(.palette).foregroundStyle(Theme.green, Theme.textBody)
+                    Label { Text(f).foregroundStyle(Theme.textBody) } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green)
+                    }
+                    .font(Theme.body(14))
                 }
             }
             .padding(14)
