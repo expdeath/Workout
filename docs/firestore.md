@@ -73,8 +73,9 @@ in the console (deleting the entry would just let it sign up again).
   (`admin: true`) **can't** read anyone's workouts, health data, check-ins
   or chats — only the allowlist (names/emails), `feedback`, and
   `entitlements` (COACH Pro status). The privacy policy promises this.
-- `entitlements/{accountId}` (COACH Pro) and `usage/{acct}_{day}` are
-  written only by the server (functions/, admin SDK); clients can't.
+- `entitlements/{accountId}` (COACH Pro) and `usage/{acct}_{day}` (AI
+  requests that day, by kind) are written only by the server (functions/,
+  admin SDK); clients can't.
 - **Deletion wins**: a session can't be written while a `deletedIds`
   marker exists for it.
 - **Newer wins**: a session or `aiSettings` write with an older

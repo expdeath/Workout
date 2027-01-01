@@ -50,11 +50,17 @@ page.on('pageerror', (e) => consoleErrors.push('PAGEERROR ' + e.message.slice(0,
 // Gemini, mocked: a plan for workout generation, a plain answer for everything
 // else — straight to Google, or through the COACH server with COACH Pro
 let geminiCalls = 0;
-let serverCalls = 0;
+let serverCallCount = 0;
+const serverCalls = []; // …what the app told the COACH server: { kind, day, model, body }
+let refusal = ''; // what the COACH server answers instead, e.g. at the daily limit
 let recoveryScore = 72; // undefined = the coach left it out
 await page.route(/generativelanguage\.googleapis\.com|cloudfunctions\.net\/coach$/, async (route) => {
-  if (route.request().url().endsWith('/coach')) serverCalls++; else geminiCalls++;
   const body = route.request().postData() || '';
+  if (route.request().url().endsWith('/coach')) {
+    serverCallCount++;
+    serverCalls.push(JSON.parse(body));
+    if (refusal) return route.fulfill({ status: 403, json: { error: { code: 403, message: refusal } } });
+  } else geminiCalls++;
   const plan = { sessionType: 'Pull', title: 'Back & biceps', recoveryScore, reasoning: 'Mock plan from the test.',
     warmup: ['5 min row'], cooldown: ['hang 30s'], estTimeMin: 45, concerns: '',
     exercises: [{ name: 'Lat Pulldown', sets: 3, reps: '8-10', rpe: '8', rest: '90s', suggestedWeight: '50kg', notes: '' },
@@ -85,6 +91,12 @@ const emuSet = async (path, fields) => {
 const noKeyOffered = async () => {
   const m = (await page.evaluate(() => document.body.innerHTML)).match(/.{0,60}(api key|own (gemini )?key|gemini key|no key|AIzaSy).{0,60}/i);
   if (m) throw new Error('a key is mentioned: ' + m[0]);
+};
+/** Ask the coach something in the chat sheet, which stays open. */
+const ask = async (question) => {
+  await aria('Ask the coach').click(); await page.waitForTimeout(600);
+  const inp = page.locator('.chat-sheet input, .chat-sheet textarea').first();
+  await inp.fill(question); await inp.press('Enter');
 };
 const closeSheet = async () => { await page.locator('.chat-sheet-backdrop').first().click({ position: { x: 20, y: 20 } }); await page.waitForTimeout(400); };
 
@@ -251,9 +263,7 @@ await step('a key saved before the form was hidden still works', async () => {
   await mark(/^ready/i).waitFor();
 });
 await step('coach chat answers (mock Gemini)', async () => {
-  await aria('Ask the coach').click(); await page.waitForTimeout(600);
-  const inp = page.locator('.chat-sheet input, .chat-sheet textarea').first();
-  await inp.fill('how heavy should warm-ups be?'); await inp.press('Enter');
+  await ask('how heavy should warm-ups be?');
   await see(/mock coach: warm up/i, 15000); await closeSheet();
 });
 await step('AI plan generation (mock Gemini) → workout', async () => {
@@ -330,11 +340,36 @@ await step('with COACH Pro the coach answers through the COACH server', async ()
   await page.getByText(/^ai coach$/i).first().click(); await see(/included in coach pro/i); await noKeyOffered();
   await page.locator('.panel-sheet .icon-btn').first().click(); await page.waitForTimeout(400);
   const direct = geminiCalls;
-  await aria('Ask the coach').click(); await page.waitForTimeout(600);
-  const inp = page.locator('.chat-sheet input, .chat-sheet textarea').first();
-  await inp.fill('and the cool-down?'); await inp.press('Enter');
+  await ask('and the cool-down?');
   await page.getByText(/mock coach: warm up/i).nth(1).waitFor(); await closeSheet();
-  if (!serverCalls || geminiCalls !== direct) throw new Error(`server ${serverCalls}, straight to Google ${geminiCalls - direct}`);
+  const told = serverCalls.map(({ kind, day, model }) => [kind, day, model].join(' '));
+  const today = new Date().toLocaleDateString('en-CA'); // the customer's date: their day ends at their midnight
+  if (told.join() !== `chat ${today} gemini-3.5-flash-lite` || geminiCalls !== direct) throw new Error(`server: ${told}, straight to Google ${geminiCalls - direct}`);
+});
+await step('at the daily limit the coach says so, once, and a saved workout still starts', async () => {
+  refusal = 'You’ve used today’s 20 coach requests. You get 20 new ones after midnight.';
+  const said = async (kinds) => {
+    await see(refusal);
+    const { y, height } = await page.getByText(refusal).first().boundingBox();
+    if (y < 0 || y + height > page.viewportSize().height) throw new Error(`${kinds}: the reason is out of sight (${Math.round(y)} px down)`);
+    const asked = serverCalls.splice(0).map((c) => c.kind).join();
+    if (asked !== kinds) throw new Error(`asked the server for ${asked}, expected ${kinds}`);
+  };
+  const errorsBefore = consoleErrors.length;
+  serverCalls.length = 0;
+  await ask('one more thing?'); await said('chat'); await closeSheet();
+  await tab('Today').click(); await btn(/plan another session|start workout/i).click(); await page.waitForTimeout(800);
+  await aria('Coach plans it').click(); await btn(/build session/i).scrollIntoViewIfNeeded(); await btn(/build session/i).click();
+  await said('plan'); await page.waitForTimeout(500); await page.screenshot({ path: `${S}/e2e-limit-session.png` });
+  await aria('Upper A').click(); await btn(/start upper a/i).scrollIntoViewIfNeeded(); await btn(/start upper a/i).click();
+  await page.locator('.set-chk').first().waitFor({ timeout: 15000 });
+  if (serverCalls.splice(0).map((c) => c.kind).join() !== 'plan') throw new Error('the saved workout asked more than once');
+  await aria('Make it harder').scrollIntoViewIfNeeded(); await aria('Make it harder').click(); await said('harder');
+  await aria('Cancel this session').click();
+  await page.getByRole('button', { name: /^discard/i }).filter({ visible: true }).last().click(); await btn(/plan another session|start workout/i).waitFor();
+  refusal = '';
+  // the browser reports each refusal as an error: those are expected, anything else isn't
+  consoleErrors.push(...consoleErrors.splice(errorsBefore).filter((t) => !/status of 403|20 coach requests/.test(t)));
 });
 await step('desktop layout (1440px)', async () => {
   await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(800);
@@ -348,7 +383,7 @@ await step('desktop layout (1440px)', async () => {
 });
 const failed = results.filter((r) => r[0] === 'FAIL').length;
 console.log(results.map((r) => r.join('  ')).join('\n'));
-console.log(`\n${results.length - failed}/${results.length} steps passed · gemini calls: ${geminiCalls} straight, ${serverCalls} through the server`);
+console.log(`\n${results.length - failed}/${results.length} steps passed · gemini calls: ${geminiCalls} straight, ${serverCallCount} through the server`);
 console.log('console errors:', consoleErrors.length ? '\n  ' + [...new Set(consoleErrors)].join('\n  ') : 'none');
 console.log(`screenshots: ${S}/`);
 await browser.close();
