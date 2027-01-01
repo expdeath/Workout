@@ -257,6 +257,35 @@ final class DailyLoopUITests: XCTestCase {
         XCTAssertTrue(text("Display name").waitForExistence(timeout: 3))
     }
 
+    /// Settings → COACH Pro: the price for the country, yearly picked first.
+    /// Large text puts the plans under each other.
+    func testProOffer() {
+        func plan(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", name)).firstMatch }
+        app.launchEnvironment["COACH_DEBUG_SCREEN"] = "settings"
+        for (country, size, price, sideBySide) in [("GB", "L", "£59.99", true), ("ID", "AccessibilityL", "409", false), ("GB", "AccessibilityXXXL", "£59.99", false)] {
+            app.launchEnvironment["COACH_DEBUG_COUNTRY"] = country
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
+            app.launch()
+            let row = text("COACH Pro")
+            XCTAssertTrue(row.waitForExistence(timeout: 15))
+            for _ in 0..<8 where row.frame.maxY > app.frame.maxY - 140 { app.swipeUp(velocity: .slow) }
+            row.tap()
+            let yearly = plan("Yearly"), monthly = plan("Monthly")
+            XCTAssertTrue(yearly.waitForExistence(timeout: 5))
+            expectation(for: NSPredicate(format: "label CONTAINS %@", price), evaluatedWith: yearly) // the account's country answers a moment later
+            waitForExpectations(timeout: 5)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "pro-\(country)-\(size)"; shot.lifetime = .keepAlways
+            add(shot)
+            XCTAssertTrue(yearly.label.contains("Save 5"), yearly.label)
+            XCTAssertEqual(yearly.frame.minY == monthly.frame.minY, sideBySide, "\(country) \(size): \(yearly.frame) \(monthly.frame)")
+            XCTAssertEqual([yearly.isSelected, monthly.isSelected], [true, false])
+            for _ in 0..<4 where !monthly.isHittable { app.swipeUp(velocity: .slow) }
+            monthly.tap()
+            XCTAssertEqual([yearly.isSelected, monthly.isSelected], [false, true])
+        }
+    }
+
     private func logCardio(open: String, title: String, save: String, minutes: String, day: String?) {
         button(open).tap()
         XCTAssertTrue(text(title).waitForExistence(timeout: 5))

@@ -85,7 +85,9 @@
 		A658F8D3EBDEC0F0A39CD2F5 /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45845A11002E03D281751367 /* Dashboard.swift */; };
 		A6D8C2E32A49927C348CB117 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FD893E91D3C8EFCB6AE803E /* Theme.swift */; };
 		A989565DFDAB9AD66CF14E81 /* Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB6169C0C54EB8C9F04136D0 /* Backup.swift */; };
+		AAF0EC855318880D3CAC711A /* ProPricesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20325D106EC57BCD2D4D843A /* ProPricesTests.swift */; };
 		AB9770F805279DD878BFB691 /* BodyMapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C2968030F367EAF2E15522 /* BodyMapTests.swift */; };
+		AF01731A1A369FE153A02A5E /* ProPrices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25A7B41659BF24DD0BC7D726 /* ProPrices.swift */; };
 		B151982805CDED44361EFF3F /* Event.swift in Sources */ = {isa = PBXBuildFile; fileRef = E539CAF9F9200CB0231AFB6D /* Event.swift */; };
 		B47DDF834D9208F7320E6B9D /* WorkoutsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4686280421EC3F965E8DC09C /* WorkoutsView.swift */; };
 		B51FE8EE2605AA822E51254D /* GeneratingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C62D9115D416D86EAE653A8 /* GeneratingView.swift */; };
@@ -99,6 +101,7 @@
 		BCA2BD30CF905A27369CD5A7 /* FormControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6257AD445F2A36F3F4C5A4D /* FormControls.swift */; };
 		BDC1C8D6FD478430CCC37975 /* QuickCardioSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E436E447EEC7792B59BB42DC /* QuickCardioSheet.swift */; };
 		BFE41F2D8F909AEA7C9108E7 /* Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C5007568985F1CEDE236DA /* Account.swift */; };
+		C047640F6AD91790615D285E /* pro-prices.json in Resources */ = {isa = PBXBuildFile; fileRef = 03BD5D553BDD8406EC567673 /* pro-prices.json */; };
 		C7E8E2ED95BD824781D02C39 /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33AC26ABF2D67D71DB0F6B35 /* WatchLink.swift */; };
 		C813E970915002A9E1505C10 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 79CFF7F363D6C714AA676AFD /* FirebaseAuth */; };
 		C9CEE05AE9C7D5677311B2D6 /* ProView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D33B341CDA0C3CE5E44C1C67 /* ProView.swift */; };
@@ -147,6 +150,7 @@
 
 /* Begin PBXFileReference section */
 		007CDDB663F65CB05F251ED6 /* BodyMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BodyMap.swift; sourceTree = "<group>"; };
+		03BD5D553BDD8406EC567673 /* pro-prices.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "pro-prices.json"; sourceTree = "<group>"; };
 		0793944823B89E3EA693DF36 /* CoachAppTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CoachAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		09D15BCCFD4507F5ED55BB2F /* SpaceGrotesk-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "SpaceGrotesk-Bold.ttf"; sourceTree = "<group>"; };
 		0E1915BFEFF962BBD6217A3C /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
@@ -155,7 +159,9 @@
 		193B1F0A99C49468BC9E65BB /* DailyLoopUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyLoopUITests.swift; sourceTree = "<group>"; };
 		1B273D75988EF8DCE8FF29D1 /* CoachApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachApp.swift; sourceTree = "<group>"; };
 		1F1B19224C143F183F29545E /* Plan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plan.swift; sourceTree = "<group>"; };
+		20325D106EC57BCD2D4D843A /* ProPricesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProPricesTests.swift; sourceTree = "<group>"; };
 		238E72E5B7FD8A03A7BC5F16 /* NotificationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsView.swift; sourceTree = "<group>"; };
+		25A7B41659BF24DD0BC7D726 /* ProPrices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProPrices.swift; sourceTree = "<group>"; };
 		2625C1301A3744D54EF7CE48 /* AIConsentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIConsentView.swift; sourceTree = "<group>"; };
 		27CDCA97873836F9F42756CF /* AIContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIContext.swift; sourceTree = "<group>"; };
 		284DAC6C7F406D826DE965D8 /* Pictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pictures.swift; sourceTree = "<group>"; };
@@ -326,6 +332,15 @@
 			path = Components;
 			sourceTree = "<group>";
 		};
+		19B189AD8FB22C02891CDC7A /* pricing */ = {
+			isa = PBXGroup;
+			children = (
+				03BD5D553BDD8406EC567673 /* pro-prices.json */,
+			);
+			name = pricing;
+			path = ../../src/pricing;
+			sourceTree = "<group>";
+		};
 		2F86F7C1657AE91552177D48 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -461,6 +476,7 @@
 				D4F0F5A79F8A5A26BEBB91D0 /* CoachAppTests */,
 				D52375A390EA11DEACB59178 /* CoachAppUITests */,
 				47258EA68B2D6B49CB9A65EC /* CoachWatch */,
+				19B189AD8FB22C02891CDC7A /* pricing */,
 				E5421EB490764D1E348EFE72 /* Shared */,
 				2F86F7C1657AE91552177D48 /* Products */,
 			);
@@ -491,6 +507,7 @@
 				CB9C1D4F979D40652BBF1211 /* HelpersTests.swift */,
 				F532E7DB967C7E61C02AEC8C /* LenientDecodingTests.swift */,
 				68A612C6954D37F738A8E482 /* ParityTests.swift */,
+				20325D106EC57BCD2D4D843A /* ProPricesTests.swift */,
 				2E1EC881EABE0145F016502E /* ProTests.swift */,
 				D40F7CDAFF908D0BDFF818E4 /* StabilityTests.swift */,
 				37B5A5069CED84D6E719D757 /* StatsTests.swift */,
@@ -526,6 +543,7 @@
 			children = (
 				F3C5007568985F1CEDE236DA /* Account.swift */,
 				40944D0779B1E2B037F2D638 /* AppleSignIn.swift */,
+				25A7B41659BF24DD0BC7D726 /* ProPrices.swift */,
 				2C2212F701A7E0C5F1D8A03A /* Subscriptions.swift */,
 			);
 			path = Account;
@@ -678,6 +696,7 @@
 				B5FC1D15298877D783FFC646 /* SpaceGrotesk-Medium.ttf in Resources */,
 				5FB5F229CB26AF4126F95E21 /* SpaceGrotesk-OFL.txt in Resources */,
 				833A0AF8B418DFBAD1C58E6A /* SpaceGrotesk-Regular.ttf in Resources */,
+				C047640F6AD91790615D285E /* pro-prices.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -740,6 +759,7 @@
 				D793EEAFC8A8AE5BAB0E4EC4 /* HelpersTests.swift in Sources */,
 				31DFBD66C7E446FE6E214BB9 /* LenientDecodingTests.swift in Sources */,
 				8465E9E251A807A6868B66C7 /* ParityTests.swift in Sources */,
+				AAF0EC855318880D3CAC711A /* ProPricesTests.swift in Sources */,
 				247CAA7D98C616EA3EA28814 /* ProTests.swift in Sources */,
 				4576A6E90A088B0EF2D38CCE /* StabilityTests.swift in Sources */,
 				3664BD3FA68CC56DE50BF7D9 /* StatsTests.swift in Sources */,
@@ -801,6 +821,7 @@
 				B7F518C372950D8203CFB3D5 /* Pictures.swift in Sources */,
 				F6B5BB3DC931154C085344FC /* Plan.swift in Sources */,
 				BAF79D1A097805AE008B5E7A /* Prefs.swift in Sources */,
+				AF01731A1A369FE153A02A5E /* ProPrices.swift in Sources */,
 				90D99C7747200002E97099D8 /* ProSheet.swift in Sources */,
 				C9CEE05AE9C7D5677311B2D6 /* ProView.swift in Sources */,
 				081B3278A8050015BC10DDEF /* ProfileView.swift in Sources */,

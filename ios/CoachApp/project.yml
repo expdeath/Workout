@@ -28,6 +28,9 @@ targets:
       - path: CoachApp
       # the phone ↔ watch protocol (docs/watch.md), also in CoachWatch
       - path: Shared
+      # COACH Pro's planned prices, shared with the website and Android
+      - path: ../../src/pricing/pro-prices.json
+        buildPhase: resources
     entitlements:
       path: CoachApp/CoachApp.entitlements
       properties:

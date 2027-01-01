@@ -32,30 +32,73 @@ enum Subscriptions {
         _ = try? await Purchases.shared.logOut()
     }
 
-    struct Offer {
-        var package: Package
-        /// "$4.99" in the customer's own currency, from the App Store.
-        var price: String
-        /// "1 week" when the App Store offers a free trial to this customer.
-        var trial: String?
+    /// One of the two plans: yearly or monthly.
+    struct Offer: Identifiable {
+        let yearly: Bool
+        /// "£59.99" — the App Store's own text once Pro is on sale.
+        let price: String
+        let amount: Double
+        let currency: String
+        /// How the store writes prices.
+        var locale = Locale.current
+        /// 0 when this customer can't have a free trial.
+        let trialDays: Int
+        /// What to buy; nil until Pro is on sale.
+        var package: Package?
+
+        var id: Bool { yearly }
+        /// "£59.99 a year"
+        var pricePerPeriod: String { "\(price) a \(yearly ? "year" : "month")" }
+        /// A yearly price by the month: "£5", "€5.83", "₹183".
+        var perMonth: String {
+            let unit: Double = amount == amount.rounded() ? 1 : 100
+            return ((amount / 12 * unit).rounded() / unit).money(currency, locale: locale)
+        }
     }
 
-    static func monthlyOffer() async throws -> Offer? {
-        guard enabled else { return nil }
-        let offerings = try await Purchases.shared.offerings()
-        guard let pkg = offerings.current?.monthly ?? offerings.current?.availablePackages.first else { return nil }
-        let product = pkg.storeProduct
-        var trial: String?
-        if let intro = product.introductoryDiscount, intro.paymentMode == .freeTrial {
-            let p = intro.subscriptionPeriod
-            trial = p.unit == .day && p.value == 7 ? "7 days" : "\(p.value) \(p.unit == .week ? "week" : p.unit == .month ? "month" : "day")\(p.value == 1 ? "" : "s")"
+    /// The plans for this customer, yearly first: the App Store's, or until
+    /// Pro is on sale the ones planned for their country.
+    static func offers() async throws -> [Offer] {
+        guard enabled else { return plannedOffers(await ProRegion.here()) }
+        let current = try await Purchases.shared.offerings().current
+        var offers: [Offer] = []
+        for case let package? in [current?.annual, current?.monthly] {
+            let trial = await Purchases.shared.checkTrialOrIntroDiscountEligibility(product: package.storeProduct)
+            offers.append(offer(package, canTry: trial != .ineligible))
         }
-        return Offer(package: pkg, price: product.localizedPriceString, trial: trial)
+        return offers
+    }
+
+    static func plannedOffers(_ r: ProRegion) -> [Offer] {
+        [(true, r.yearly), (false, r.monthly)].map { yearly, amount in
+            Offer(yearly: yearly, price: amount.money(r.currency), amount: amount, currency: r.currency, trialDays: 7)
+        }
+    }
+
+    static func offer(_ package: Package, canTry: Bool) -> Offer {
+        let product = package.storeProduct
+        var trialDays = 0
+        if canTry, let intro = product.introductoryDiscount, intro.paymentMode == .freeTrial {
+            let p = intro.subscriptionPeriod
+            trialDays = p.value * (p.unit == .day ? 1 : p.unit == .week ? 7 : p.unit == .month ? 30 : 365)
+        }
+        return Offer(
+            yearly: package.packageType == .annual, price: product.localizedPriceString,
+            amount: NSDecimalNumber(decimal: product.price).doubleValue, currency: product.currencyCode ?? "USD",
+            locale: product.priceFormatter?.locale ?? .current, trialDays: trialDays, package: package
+        )
+    }
+
+    /// What paying yearly saves over twelve months, in percent.
+    static func saving(_ offers: [Offer]) -> Int {
+        guard let year = offers.first(where: \.yearly), let month = offers.first(where: { !$0.yearly }) else { return 0 }
+        return Int(((1 - year.amount / (month.amount * 12)) * 100).rounded())
     }
 
     /// true = bought (the server is then asked to refresh); false = cancelled.
     static func purchase(_ offer: Offer) async throws -> Bool {
-        let result = try await Purchases.shared.purchase(package: offer.package)
+        guard let package = offer.package else { return false }
+        let result = try await Purchases.shared.purchase(package: package)
         if result.userCancelled { return false }
         await Cloud.shared.refreshPro()
         return true
